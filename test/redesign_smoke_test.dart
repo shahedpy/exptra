@@ -128,6 +128,69 @@ void main() {
     expect(find.text('Test Bank'), findsWidgets);
   });
 
+  testWidgets('Banks uses a floating add button and row gestures', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    Get.toNamed(AppRoutes.banks);
+    await tester.pumpAndSettle();
+
+    final add = find.widgetWithText(FloatingActionButton, 'Add Bank');
+    expect(add, findsOneWidget);
+    expect(find.text('No banks yet'), findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+
+    final dialog = find.byType(AlertDialog);
+    final nameField = find.descendant(
+      of: dialog,
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(nameField, 'City Bank');
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Edit Bank'), findsNothing);
+    expect(find.byTooltip('Delete Bank'), findsNothing);
+    expect(find.byIcon(Icons.drag_handle_rounded), findsOneWidget);
+    final search = find.byType(TextField);
+    await tester.enterText(search, 'missing');
+    await tester.pumpAndSettle();
+    expect(find.text('No matches'), findsOneWidget);
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+
+    final cityBank = find.text('City Bank');
+    await tester.tap(cityBank);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Bank'), findsOneWidget);
+    expect(tester.widget<TextField>(nameField).controller!.text, 'City Bank');
+    await tester.enterText(nameField, 'Valley Bank');
+    await tester.tap(find.widgetWithText(FilledButton, 'Update'));
+    await tester.pumpAndSettle();
+    expect(cityBank, findsNothing);
+
+    final valleyBank = find.text('Valley Bank');
+    await tester.longPress(valleyBank);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Bank'), findsOneWidget);
+    expect(find.text('Edit Bank'), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(valleyBank, findsOneWidget);
+
+    await tester.longPress(valleyBank);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(valleyBank, findsNothing);
+    expect(find.text('No banks yet'), findsOneWidget);
+    expect(find.text('Bank deleted'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('dark theme and larger text keep the main pages usable', (
     tester,
   ) async {

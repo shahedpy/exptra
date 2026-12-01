@@ -27,8 +27,9 @@ class _BankPageState extends State<BankPage> {
     () => MasterDataList<Bank>(
       title: 'Banks',
       singular: 'Bank',
-      emptyMessage: 'No banks added yet. Add one to use in accounts.',
+      emptyMessage: 'Add a bank to use it in your accounts.',
       icon: Icons.account_balance_outlined,
+      useGestureActions: true,
       items: controller.banks.toList(),
       loading: controller.isLoading.value,
       idOf: (x) => x.id,

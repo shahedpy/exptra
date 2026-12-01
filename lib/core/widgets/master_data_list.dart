@@ -16,6 +16,7 @@ class MasterDataList<T> extends StatefulWidget {
   final ValueChanged<T> onEdit;
   final ValueChanged<T> onDelete;
   final ReorderCallback onReorder;
+  final bool useGestureActions;
   const MasterDataList({
     super.key,
     required this.title,
@@ -32,6 +33,7 @@ class MasterDataList<T> extends StatefulWidget {
     required this.onEdit,
     required this.onDelete,
     required this.onReorder,
+    this.useGestureActions = false,
   });
 
   @override
@@ -39,23 +41,44 @@ class MasterDataList<T> extends StatefulWidget {
 }
 
 class _MasterDataListState<T> extends State<MasterDataList<T>> {
-  String query = '';
+  final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final gestureActions = widget.useGestureActions;
+    final searchText = _searchController.text;
+    final query = (gestureActions ? searchText.trim() : searchText)
+        .toLowerCase();
     final visible = widget.items
-        .where(
-          (x) => widget.nameOf(x).toLowerCase().contains(query.toLowerCase()),
-        )
+        .where((x) => widget.nameOf(x).toLowerCase().contains(query))
         .toList();
-    final scheme = Theme.of(context).colorScheme;
-    Widget row(T item, int index, {required bool reorder}) => Card(
-      key: ValueKey(widget.idOf(item)),
-      color: scheme.surfaceContainerLow,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 6),
-      child: ListTile(
-        dense: true,
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final addLabel = 'Add ${widget.singular}';
+    final singular = widget.singular.toLowerCase();
+    final listPadding = gestureActions
+        ? EdgeInsets.only(bottom: 88 + MediaQuery.paddingOf(context).bottom)
+        : null;
+
+    Widget row(T item, int index, {required bool reorder}) {
+      final dragHandle = reorder
+          ? ReorderableDragStartListener(
+              index: index,
+              child: Container(
+                color: gestureActions ? Colors.transparent : null,
+                padding: EdgeInsets.all(gestureActions ? 14 : 8),
+                child: const Icon(Icons.drag_handle_rounded, size: 20),
+              ),
+            )
+          : null;
+      final tile = ListTile(
+        dense: !gestureActions,
         leading: widget.colorOf == null
             ? Icon(widget.icon, color: scheme.primary)
             : CircleAvatar(
@@ -72,76 +95,123 @@ class _MasterDataListState<T> extends State<MasterDataList<T>> {
             ? null
             : Text(widget.subtitleOf!(item) ?? ''),
         onTap: () => widget.onEdit(item),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: 'Edit ${widget.singular}',
-              icon: const Icon(Icons.edit_outlined, size: 20),
-              onPressed: () => widget.onEdit(item),
-            ),
-            IconButton(
-              tooltip: 'Delete ${widget.singular}',
-              icon: const Icon(Icons.delete_outline_rounded, size: 20),
-              onPressed: () => widget.onDelete(item),
-            ),
-            if (reorder)
-              ReorderableDragStartListener(
-                index: index,
-                child: const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Icon(Icons.drag_handle_rounded, size: 20),
-                ),
+        onLongPress: gestureActions ? () => widget.onDelete(item) : null,
+        trailing: gestureActions
+            ? dragHandle
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Edit ${widget.singular}',
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    onPressed: () => widget.onEdit(item),
+                  ),
+                  IconButton(
+                    tooltip: 'Delete ${widget.singular}',
+                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                    onPressed: () => widget.onDelete(item),
+                  ),
+                  ?dragHandle,
+                ],
               ),
-          ],
-        ),
-      ),
-    );
+      );
+      return Card(
+        key: ValueKey(widget.idOf(item)),
+        color: scheme.surfaceContainerLow,
+        elevation: 0,
+        margin: const EdgeInsets.only(bottom: 6),
+        child: gestureActions
+            ? Semantics(
+                onTapHint: 'edit $singular',
+                onLongPressHint: 'delete $singular',
+                child: tile,
+              )
+            : tile,
+      );
+    }
+
+    final emptyState = widget.items.isEmpty
+        ? AppEmptyState(
+            title: 'No ${widget.title.toLowerCase()} yet',
+            message: widget.emptyMessage,
+            actionLabel: gestureActions ? null : addLabel,
+            onAction: gestureActions ? null : widget.onAdd,
+          )
+        : const AppEmptyState(
+            title: 'No matches',
+            message: 'Try another search.',
+          );
+
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
+      floatingActionButton: gestureActions
+          ? FloatingActionButton.extended(
+              onPressed: widget.onAdd,
+              icon: const Icon(Icons.add_rounded),
+              label: Text(addLabel),
+            )
+          : null,
       body: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TextField(
+              controller: _searchController,
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search_rounded),
                 hintText: 'Search ${widget.title.toLowerCase()}',
+                suffixIcon: gestureActions && searchText.isNotEmpty
+                    ? IconButton(
+                        tooltip: 'Clear search',
+                        onPressed: () => setState(_searchController.clear),
+                        icon: const Icon(Icons.close_rounded),
+                      )
+                    : null,
               ),
-              onChanged: (v) => setState(() => query = v),
+              onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.icon(
-                onPressed: widget.onAdd,
-                icon: const Icon(Icons.add_rounded),
-                label: Text('Add ${widget.singular}'),
+            if (!gestureActions) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  onPressed: widget.onAdd,
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(addLabel),
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
+            ] else if (!widget.loading && visible.isNotEmpty) ...[
+              Text(
+                'Tap to edit. Touch and hold to delete.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             Expanded(
               child: widget.loading
                   ? const Center(child: CircularProgressIndicator())
-                  : widget.items.isEmpty
-                  ? AppEmptyState(
-                      title: 'No ${widget.title.toLowerCase()} yet',
-                      message: widget.emptyMessage,
-                      actionLabel: 'Add ${widget.singular}',
-                      onAction: widget.onAdd,
-                    )
                   : visible.isEmpty
-                  ? const AppEmptyState(
-                      title: 'No matches',
-                      message: 'Try another search.',
-                    )
+                  ? gestureActions
+                        ? ListView(padding: listPadding, children: [emptyState])
+                        : emptyState
                   : query.isNotEmpty
                   ? ListView.builder(
+                      padding: listPadding,
+                      keyboardDismissBehavior: gestureActions
+                          ? ScrollViewKeyboardDismissBehavior.onDrag
+                          : null,
                       itemCount: visible.length,
                       itemBuilder: (_, i) => row(visible[i], i, reorder: false),
                     )
                   : ReorderableListView.builder(
+                      padding: listPadding,
+                      keyboardDismissBehavior: gestureActions
+                          ? ScrollViewKeyboardDismissBehavior.onDrag
+                          : ScrollViewKeyboardDismissBehavior.manual,
                       buildDefaultDragHandles: false,
                       itemCount: visible.length,
                       onReorderItem: widget.onReorder,
