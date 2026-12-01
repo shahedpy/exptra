@@ -6,6 +6,7 @@ import '../../core/routes/app_routes.dart';
 import '../../core/utils/helpers.dart';
 import '../../core/db/app_database.dart';
 import 'lend_borrow_controller.dart';
+import '../accounts/account_form_page.dart';
 import '../accounts/account_selector.dart';
 import '../../data/services/financial_calculator.dart';
 import '../../core/widgets/app_ui.dart';
@@ -260,25 +261,7 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
             isLend ? AppRoutes.addLend : AppRoutes.addBorrow,
             arguments: entry,
           ),
-          onLongPress: () => Get.dialog(
-            AlertDialog(
-              title: const Text('Delete entry?'),
-              content: Text('The record for $personName will be removed.'),
-              actions: [
-                TextButton(onPressed: Get.back, child: const Text('Cancel')),
-                TextButton(
-                  onPressed: () {
-                    controller.deleteEntry(id, type);
-                    Get.back();
-                  },
-                  child: Text(
-                    'Delete',
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          onLongPress: () => _confirmDelete(controller, id, type, personName),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(
@@ -368,12 +351,54 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                     ],
                   ),
                 ),
+                PopupMenuButton<String>(
+                  tooltip: 'Entry options',
+                  icon: const Icon(Icons.more_vert, size: 20),
+                  style: IconButton.styleFrom(padding: EdgeInsets.zero),
+                  onSelected: (_) =>
+                      _confirmDelete(controller, id, type, personName),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  ],
+                ),
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDelete(
+    LendBorrowController controller,
+    String id,
+    String type,
+    String personName,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete entry?'),
+        content: Text(
+          'The record for $personName and any repayments will be removed '
+          'from your balances and reports.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              'Delete',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await controller.deleteEntry(id, type);
   }
 
   Future<void> _showRepayment(
@@ -387,6 +412,7 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
     String? accountId;
     DateTime date = DateTime.now();
     final formKey = GlobalKey<FormState>();
+    final accounts = Get.find<AccountController>();
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -406,13 +432,34 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                   'Outstanding: ${CurrencyHelper.formatAmount(Money.bdt(outstanding))}',
                 ),
                 const SizedBox(height: 12),
-                AccountSelector(
-                  value: accountId,
-                  label: type == LendBorrowController.typeLend
-                      ? 'Receive into account'
-                      : 'Pay from account',
-                  onChanged: (v) => setDialogState(() => accountId = v),
-                ),
+                Obx(() {
+                  if (accounts.activeAccounts.isNotEmpty) {
+                    return AccountSelector(
+                      value: accountId,
+                      label: type == LendBorrowController.typeLend
+                          ? 'Receive into account'
+                          : 'Pay from account',
+                      onChanged: (v) => setDialogState(() => accountId = v),
+                    );
+                  }
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Add an active account to record this repayment.',
+                      ),
+                      TextButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const AccountFormPage(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add Account'),
+                      ),
+                    ],
+                  );
+                }),
                 const SizedBox(height: 12),
                 TextFormField(
                   initialValue: amountText,
@@ -427,6 +474,7 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                   validator: (v) {
                     final parsed = double.tryParse(v ?? '');
                     if (parsed == null ||
+                        !(parsed * 100).isFinite ||
                         Money.cents(parsed) <= 0 ||
                         Money.cents(parsed) > outstanding) {
                       return 'Enter an amount up to the outstanding balance';
@@ -455,13 +503,17 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
               onPressed: () => Navigator.pop(context, false),
               child: const Text('Cancel'),
             ),
-            FilledButton(
-              onPressed: () {
-                if (formKey.currentState!.validate() && accountId != null) {
-                  Navigator.pop(context, true);
-                }
-              },
-              child: const Text('Record'),
+            Obx(
+              () => FilledButton(
+                onPressed: accounts.activeAccounts.any((a) => a.id == accountId)
+                    ? () {
+                        if (formKey.currentState!.validate()) {
+                          Navigator.pop(context, true);
+                        }
+                      }
+                    : null,
+                child: const Text('Record'),
+              ),
             ),
           ],
         ),

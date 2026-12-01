@@ -128,6 +128,73 @@ void main() {
     );
   });
 
+  test(
+    'deleting loans removes their repayments from balances and reports',
+    () async {
+      final cash = await account('Cash', 10000);
+      final lendRepository = LendRepository(db);
+      final borrowRepository = BorrowRepository(db);
+      await lendRepository.insertLend(
+        personName: 'Jabed',
+        amount: 1000,
+        accountId: cash.id,
+        date: day2,
+      );
+      await borrowRepository.insertBorrow(
+        personName: 'Rahim',
+        amount: 2000,
+        accountId: cash.id,
+        date: day2,
+      );
+      final lend = (await lendRepository.getAllLends()).single;
+      final borrow = (await borrowRepository.getAllBorrows()).single;
+      await expectLater(
+        accounting.repayLend(
+          lendId: lend.id,
+          accountId: 'missing',
+          amount: 300,
+          date: day2,
+        ),
+        throwsArgumentError,
+      );
+      await accounting.archiveAccount(cash.id, true);
+      await expectLater(
+        accounting.repayBorrow(
+          borrowId: borrow.id,
+          accountId: cash.id,
+          amount: 500,
+          date: day2,
+        ),
+        throwsArgumentError,
+      );
+      await accounting.archiveAccount(cash.id, false);
+      await accounting.repayLend(
+        lendId: lend.id,
+        accountId: cash.id,
+        amount: 300,
+        date: day2,
+      );
+      await accounting.repayBorrow(
+        borrowId: borrow.id,
+        accountId: cash.id,
+        amount: 500,
+        date: day2,
+      );
+      var calc = await accounting.calculator();
+      expect(calc.compare(day1, day2).lendRepayments, 30000);
+      expect(calc.compare(day1, day2).borrowRepayments, 50000);
+
+      await lendRepository.softDelete(lend.id);
+      await borrowRepository.softDelete(borrow.id);
+      calc = await accounting.calculator();
+      expect(calc.balanceOf(cash), 1000000);
+      expect(calc.position().receivables, 0);
+      expect(calc.position().liabilities, 0);
+      expect(calc.compare(day1, day2).lendRepayments, 0);
+      expect(calc.compare(day1, day2).borrowRepayments, 0);
+    },
+  );
+
   test('balance check is passive until explicit adjustment', () async {
     final a = await account('A', 10000);
     final snapshot = await accounting.recordSnapshot(

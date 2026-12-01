@@ -400,6 +400,10 @@ class FinancialCalculator {
     ) => rows
         .where((r) => during(date(r)))
         .fold<int>(0, (s, r) => s + Money.cents(amount(r)));
+    final activeLends = lends.where((l) => !l.isDeleted);
+    final activeBorrows = borrows.where((b) => !b.isDeleted);
+    final activeLendIds = {for (final lend in activeLends) lend.id};
+    final activeBorrowIds = {for (final borrow in activeBorrows) borrow.id};
     return PeriodComparison(
       opening: position(through: from),
       closing: position(through: to),
@@ -419,23 +423,19 @@ class FinancialCalculator {
             (r) => r.transferDate,
             (r) => r.fee,
           ),
-      moneyLent: sum(
-        lends.where((r) => !r.isDeleted),
-        (r) => r.lendDate,
-        (r) => r.amount,
-      ),
+      moneyLent: sum(activeLends, (r) => r.lendDate, (r) => r.amount),
       lendRepayments: sum(
-        lendRepayments.where((r) => !r.isDeleted),
+        lendRepayments.where(
+          (r) => !r.isDeleted && activeLendIds.contains(r.lendId),
+        ),
         (r) => r.repaymentDate,
         (r) => r.amount,
       ),
-      borrowed: sum(
-        borrows.where((r) => !r.isDeleted),
-        (r) => r.borrowDate,
-        (r) => r.amount,
-      ),
+      borrowed: sum(activeBorrows, (r) => r.borrowDate, (r) => r.amount),
       borrowRepayments: sum(
-        borrowRepayments.where((r) => !r.isDeleted),
+        borrowRepayments.where(
+          (r) => !r.isDeleted && activeBorrowIds.contains(r.borrowId),
+        ),
         (r) => r.repaymentDate,
         (r) => r.amount,
       ),

@@ -58,8 +58,9 @@ class _IncomeSourcePageState extends State<IncomeSourcePage> {
     () => MasterDataList<IncomeSource>(
       title: 'Income Sources',
       singular: 'Income Source',
-      emptyMessage: 'No income sources yet. Add one to use in income forms.',
+      emptyMessage: 'Add an income source to use it in income forms.',
       icon: Icons.payments_outlined,
+      useGestureActions: true,
       items: controller.incomeSources.toList(),
       loading: controller.isLoading.value,
       idOf: (x) => x.id,

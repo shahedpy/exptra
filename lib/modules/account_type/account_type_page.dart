@@ -15,9 +15,9 @@ class AccountTypePage extends StatelessWidget {
       () => MasterDataList<AccountType>(
         title: 'Account Types',
         singular: 'Account Type',
-        emptyMessage:
-            'Account types define the kinds of accounts you can create.',
+        emptyMessage: 'Add an account type to use it when creating accounts.',
         icon: Icons.account_tree_outlined,
+        useGestureActions: true,
         items: controller.types.toList(),
         loading: controller.isLoading.value,
         idOf: (x) => x.id,

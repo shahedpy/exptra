@@ -57,9 +57,9 @@ class _ExpenseCategoryPageState extends State<ExpenseCategoryPage> {
     () => MasterDataList<ExpenseCategory>(
       title: 'Expense Categories',
       singular: 'Category',
-      emptyMessage:
-          'No expense categories yet. Add one to use in expense forms.',
+      emptyMessage: 'Add a category to use it in expense forms.',
       icon: Icons.category_outlined,
+      useGestureActions: true,
       items: controller.categories.toList(),
       loading: controller.isLoading.value,
       idOf: (x) => x.id,

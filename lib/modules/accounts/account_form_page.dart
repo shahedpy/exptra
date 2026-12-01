@@ -23,7 +23,7 @@ class _AccountFormPageState extends State<AccountFormPage> {
   final note = TextEditingController();
   String? selectedTypeId;
   String? selectedBank;
-  DateTime date = DateTime.now();
+  DateTime date = DateUtils.dateOnly(DateTime.now());
   bool include = true, archived = false, saving = false;
 
   @override

@@ -152,8 +152,10 @@ class AccountingRepository {
         db.lends,
       )..where((t) => t.id.equals(lendId))).getSingle();
       final calc = await calculator();
+      _requireRepaymentAccount(calc, accountId);
       if (row.isDeleted ||
           row.isSettled ||
+          !(amount * 100).isFinite ||
           Money.cents(amount) <= 0 ||
           Money.cents(amount) > calc.outstandingLend(row) ||
           DateTime(date.year, date.month, date.day).isBefore(
@@ -190,8 +192,10 @@ class AccountingRepository {
         db.borrows,
       )..where((t) => t.id.equals(borrowId))).getSingle();
       final calc = await calculator();
+      _requireRepaymentAccount(calc, accountId);
       if (row.isDeleted ||
           row.isSettled ||
+          !(amount * 100).isFinite ||
           Money.cents(amount) <= 0 ||
           Money.cents(amount) > calc.outstandingBorrow(row) ||
           DateTime(date.year, date.month, date.day).isBefore(
@@ -218,6 +222,14 @@ class AccountingRepository {
             ),
           );
     });
+  }
+
+  void _requireRepaymentAccount(FinancialCalculator calc, String accountId) {
+    if (!calc.accounts.any(
+      (a) => a.id == accountId && !a.isDeleted && !a.isArchived,
+    )) {
+      throw ArgumentError('Select an active account for the repayment');
+    }
   }
 
   Future<AccountBalanceSnapshot> recordSnapshot({
