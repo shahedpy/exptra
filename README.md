@@ -60,13 +60,15 @@ Download the Android APK from the [latest release](https://github.com/shahedpy/e
 
 ## Screenshots
 
-The available captures show earlier layouts of these supported workflows. Updated Dashboard and Accounts captures are not yet in the repository.
+These screenshots show the current EXPTRA interface with sample data. Browse the full captures in [light mode](docs/screenshots/light) and [dark mode](docs/screenshots/dark).
 
-| Income & expenses | Lend & borrow |
+| Dashboard | Accounts |
 |:---:|:---:|
-| <img src="docs/screenshots/02.income_expense.png" width="230" alt="Income and expense screen"> | <img src="docs/screenshots/03.lend_borrow.png" width="230" alt="Lend and borrow screen"> |
+| <img src="docs/screenshots/light/dashboard.png" width="230" alt="Dashboard screen"> | <img src="docs/screenshots/light/accounts.png" width="230" alt="Accounts screen"> |
+| Income & expenses | Lend & borrow |
+| <img src="docs/screenshots/light/income-expense.png" width="230" alt="Income and expense screen"> | <img src="docs/screenshots/light/lend-borrow.png" width="230" alt="Lend and borrow screen"> |
 | Daily report | Monthly report |
-| <img src="docs/screenshots/04.report_daily.png" width="230" alt="Daily report screen"> | <img src="docs/screenshots/05.report_monthly.png" width="230" alt="Monthly report screen"> |
+| <img src="docs/screenshots/light/reports-income-daily.png" width="230" alt="Daily report screen"> | <img src="docs/screenshots/light/reports-income-monthly.png" width="230" alt="Monthly report screen"> |
 
 ## How EXPTRA Treats Money
 
