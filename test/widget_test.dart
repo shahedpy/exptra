@@ -44,7 +44,7 @@ void main() {
 
     expect(find.text('Net Worth'), findsOneWidget);
     expect(find.text('This Month'), findsOneWidget);
-    expect(find.text('Quick Actions'), findsOneWidget);
+    expect(find.text('Quick Actions'), findsNothing);
     expect(find.text('Recent Activity'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

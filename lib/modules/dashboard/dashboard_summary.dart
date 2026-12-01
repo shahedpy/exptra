@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../core/routes/app_routes.dart';
 import '../../core/utils/helpers.dart';
 import '../../data/services/financial_calculator.dart';
 import '../accounts/accounts_page.dart';
-import '../accounts/transfer_page.dart';
 import '../lend_borrow/lend_borrow_page.dart';
 
 class DashboardHeroCard extends StatelessWidget {
@@ -309,79 +307,6 @@ class _MonthlyMetric extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class QuickActions extends StatelessWidget {
-  const QuickActions({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Quick Actions',
-          style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-        height: 48,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              _QuickAction(
-                label: 'Income',
-                icon: Icons.add_rounded,
-                onTap: () => Get.toNamed(AppRoutes.addIncome),
-              ),
-              _QuickAction(
-                label: 'Expense',
-                icon: Icons.remove_rounded,
-                onTap: () => Get.toNamed(AppRoutes.addExpense),
-              ),
-              _QuickAction(
-                label: 'Transfer',
-                icon: Icons.swap_horiz_rounded,
-                onTap: () => Get.to(() => const TransferPage()),
-              ),
-              _QuickAction(
-                label: 'Lend',
-                icon: Icons.call_made_rounded,
-                onTap: () => Get.toNamed(AppRoutes.addLend),
-              ),
-              _QuickAction(
-                label: 'Borrow',
-                icon: Icons.call_received_rounded,
-                onTap: () => Get.toNamed(AppRoutes.addBorrow),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _QuickAction extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-  const _QuickAction({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ActionChip(
-        avatar: Icon(icon, size: 18),
-        label: Text(label),
-        onPressed: onTap,
       ),
     );
   }

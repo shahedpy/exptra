@@ -94,8 +94,6 @@ class _DashboardPageState extends State<DashboardPage> {
                 onExpense: () => _showActivity(DashboardTransactionTab.expense),
               ),
               const SizedBox(height: 20),
-              const QuickActions(),
-              const SizedBox(height: 20),
               RecentActivity(
                 key: _activityKey,
                 controller: controller,

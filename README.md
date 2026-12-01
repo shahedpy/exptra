@@ -20,7 +20,7 @@ Download the Android APK from the [latest release](https://github.com/shahedpy/e
 
 - See net worth, available account balance, investments, money to receive, and money to pay.
 - Compare this month's income, expenses, and net cash flow without confusing cash flow with net worth.
-- Use quick actions for income, expense, transfer, lend, and borrow; filter recent activity by transaction type.
+- Filter recent activity by transaction type.
 
 ### Accounts
 
