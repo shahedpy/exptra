@@ -22,54 +22,32 @@ class RecentActivity extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Obx(() {
     final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context).textTheme;
     final entries = controller.entries();
-    final visible = controller.showAll.value
-        ? entries
-        : entries.take(6).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        const AppSectionTitle('Recent Activity'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
           children: [
-            Expanded(
-              child: Text(
-                'Recent Activity',
-                style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ),
-            if (entries.length > 6)
-              TextButton(
-                onPressed: () => controller.showAll.toggle(),
-                child: Text(controller.showAll.value ? 'Show less' : 'See all'),
+            for (final (tab, label) in const [
+              (DashboardTransactionTab.all, 'All'),
+              (DashboardTransactionTab.income, 'Income'),
+              (DashboardTransactionTab.expense, 'Expense'),
+              (DashboardTransactionTab.transfer, 'Transfer'),
+              (DashboardTransactionTab.lendBorrow, 'Lend/Borrow'),
+            ])
+              ChoiceChip(
+                label: Text(label),
+                selected: controller.selectedTransactionTab.value == tab,
+                onSelected: (_) => controller.selectTab(tab),
+                visualDensity: VisualDensity.compact,
               ),
           ],
-        ),
-        SizedBox(
-          height: 48,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              for (final (tab, label) in [
-                (DashboardTransactionTab.all, 'All'),
-                (DashboardTransactionTab.income, 'Income'),
-                (DashboardTransactionTab.expense, 'Expense'),
-                (DashboardTransactionTab.transfer, 'Transfer'),
-                (DashboardTransactionTab.lendBorrow, 'Lend/Borrow'),
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    label: Text(label),
-                    selected: controller.selectedTransactionTab.value == tab,
-                    onSelected: (_) => controller.selectTab(tab),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-            ],
-          ),
         ),
         if (controller.monthOnly.value)
           Align(
@@ -126,14 +104,14 @@ class RecentActivity extends StatelessWidget {
             ),
           )
         else
-          for (final entry in visible)
+          for (final entry in entries.take(6))
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: _ActivityTile(entry: entry),
             ),
       ],
     );
-  }
+  });
 }
 
 class _ActivityTile extends StatelessWidget {
@@ -268,7 +246,7 @@ class _ActivityTile extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
@@ -276,7 +254,7 @@ class _ActivityTile extends StatelessWidget {
                     ),
                     Text(
                       [type, ?accountName].join(' • '),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
@@ -316,7 +294,7 @@ class _ActivityTile extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
                           status,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.labelSmall?.copyWith(
                             color: scheme.onSurfaceVariant,

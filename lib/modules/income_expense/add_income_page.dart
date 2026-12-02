@@ -67,8 +67,10 @@ class _AddIncomePageState extends State<AddIncomePage> {
           const SizedBox(height: 16),
           Obx(() {
             final items = incomeSourceController.incomeSources;
-            final selected = items.any((x) => x.id == _selectedSourceId)
-                ? _selectedSourceId
+            final preferredId =
+                _selectedSourceId ?? (_isEdit ? null : items.firstOrNull?.id);
+            final selected = items.any((x) => x.id == preferredId)
+                ? preferredId
                 : null;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -77,6 +79,7 @@ class _AddIncomePageState extends State<AddIncomePage> {
                   key: ValueKey(selected),
                   initialValue: selected,
                   isExpanded: true,
+                  disabledHint: const Text('No income sources yet'),
                   decoration: const InputDecoration(labelText: 'Income Source'),
                   items: items
                       .map(
@@ -86,9 +89,15 @@ class _AddIncomePageState extends State<AddIncomePage> {
                         ),
                       )
                       .toList(),
-                  onChanged: (v) => setState(() => _selectedSourceId = v),
-                  validator: (v) =>
-                      v == null ? 'Select an income source' : null,
+                  onChanged: items.isEmpty
+                      ? null
+                      : (v) => setState(() => _selectedSourceId = v),
+                  onSaved: (v) => _selectedSourceId = v,
+                  validator: (v) => items.isEmpty
+                      ? 'Add an income source first'
+                      : v == null
+                      ? 'Select an income source'
+                      : null,
                 ),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -103,6 +112,7 @@ class _AddIncomePageState extends State<AddIncomePage> {
           }),
           const SizedBox(height: 16),
           AccountSelector(
+            transactionDate: _selectedDate,
             value: _accountId,
             label: 'Receive Into',
             onChanged: (v) => setState(() => _accountId = v),
@@ -145,7 +155,9 @@ class _AddIncomePageState extends State<AddIncomePage> {
   }
 
   void _submitForm() {
-    if (!_formKey.currentState!.validate()) return;
+    final form = _formKey.currentState!;
+    if (!form.validate()) return;
+    form.save();
 
     if (_selectedSourceId == null) {
       Get.snackbar('Error', 'Please select an income source');

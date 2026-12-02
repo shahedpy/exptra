@@ -1,6 +1,5 @@
 import 'package:get/get.dart';
 
-import '../../core/constants/app_constants.dart';
 import '../../core/db/app_database.dart';
 import '../../data/repositories/income_source_repository.dart';
 
@@ -19,26 +18,10 @@ class IncomeSourceController extends GetxController {
   Future<void> loadIncomeSources() async {
     try {
       isLoading.value = true;
-      final loadedSources = await repository.getAllIncomeSources();
-
-      if (loadedSources.isEmpty) {
-        await seedDefaultIncomeSources();
-      } else {
-        incomeSources.value = loadedSources;
-      }
+      incomeSources.value = await repository.getAllIncomeSources();
     } finally {
       isLoading.value = false;
     }
-  }
-
-  Future<void> seedDefaultIncomeSources() async {
-    for (final source in AppConstants.defaultIncomeSources) {
-      await repository.insertIncomeSource(
-        name: source['name'] as String,
-        color: source['color'] as int,
-      );
-    }
-    incomeSources.value = await repository.getAllIncomeSources();
   }
 
   Future<void> addIncomeSource({

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../accounts/account_controller.dart';
 import '../bank/bank_controller.dart';
 import '../account_type/account_type_controller.dart';
@@ -17,6 +19,8 @@ import '../income_expense/expense_controller.dart';
 import '../income_expense/income_controller.dart';
 import '../lend_borrow/lend_borrow_controller.dart';
 
+enum _ClearDataAction { backup, clear }
+
 class MorePage extends StatefulWidget {
   const MorePage({super.key});
 
@@ -26,6 +30,7 @@ class MorePage extends StatefulWidget {
 
 class _MorePageState extends State<MorePage> {
   late final Future<PackageInfo> _packageInfoFuture;
+  bool _dataActionInProgress = false;
 
   @override
   void initState() {
@@ -54,31 +59,10 @@ class _MorePageState extends State<MorePage> {
           _section(context, 'Management', [
             _item(
               context,
-              Icons.category_outlined,
-              'Expense Categories',
-              'Values used when adding expenses',
-              () => Get.toNamed(AppRoutes.expenseCategories),
-            ),
-            _item(
-              context,
-              Icons.payments_outlined,
-              'Income Sources',
-              'Values used when adding income',
-              () => Get.toNamed(AppRoutes.incomeSources),
-            ),
-            _item(
-              context,
-              Icons.account_balance_outlined,
-              'Banks',
-              'Institutions used by accounts',
-              () => Get.toNamed(AppRoutes.banks),
-            ),
-            _item(
-              context,
-              Icons.account_tree_outlined,
-              'Account Types',
-              'Types used when adding accounts',
-              () => Get.toNamed(AppRoutes.accountTypes),
+              Icons.tune_rounded,
+              'Manage lists',
+              'Categories, sources, banks and account types',
+              () => Get.toNamed(AppRoutes.manageLists),
             ),
           ]),
           const SizedBox(height: 20),
@@ -88,14 +72,22 @@ class _MorePageState extends State<MorePage> {
               Icons.backup_outlined,
               'Backup data',
               'Export your EXPTRA data',
-              _backupData,
+              _dataActionInProgress ? null : () => _runDataAction(_backupData),
             ),
             _item(
               context,
               Icons.restore_outlined,
               'Restore data',
               'Import a saved backup',
-              _restoreData,
+              _dataActionInProgress ? null : () => _runDataAction(_restoreData),
+            ),
+            _item(
+              context,
+              Icons.delete_outline_rounded,
+              'Clear all data',
+              'Start over on this device',
+              _dataActionInProgress ? null : () => _runDataAction(_clearData),
+              destructive: true,
             ),
           ]),
           const SizedBox(height: 20),
@@ -168,29 +160,56 @@ class _MorePageState extends State<MorePage> {
     IconData icon,
     String title,
     String subtitle,
-    VoidCallback action,
-  ) => ListTile(
-    leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-    title: Text(title),
-    subtitle: Text(subtitle),
-    trailing: const Icon(Icons.chevron_right_rounded),
-    onTap: action,
-  );
+    VoidCallback? action, {
+    bool destructive = false,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return ListTile(
+      leading: Icon(icon, color: destructive ? colors.error : colors.primary),
+      title: Text(
+        title,
+        style: destructive ? TextStyle(color: colors.error) : null,
+      ),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      enabled: action != null,
+      onTap: action,
+    );
+  }
+
+  Future<void> _runDataAction(Future<void> Function() action) async {
+    if (_dataActionInProgress) return;
+    setState(() => _dataActionInProgress = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _dataActionInProgress = false);
+    }
+  }
 
   Future<void> _backupData() async {
     try {
       final backupService = DatabaseBackupService();
       final db = Get.find<AppDatabase>();
       final backupFile = await backupService.createBackupFile(db);
+      if (!mounted) return;
 
-      await SharePlus.instance.share(
-        ShareParams(files: [XFile(backupFile.path)]),
+      final box = context.findRenderObject() as RenderBox?;
+      final result = await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(backupFile.path)],
+          sharePositionOrigin: box != null && box.hasSize
+              ? box.localToGlobal(Offset.zero) & box.size
+              : null,
+        ),
       );
 
-      Get.snackbar(
-        'Backup Ready',
-        'Save the shared file to cloud or device storage.',
-      );
+      if (mounted && result.status != ShareResultStatus.dismissed) {
+        Get.snackbar(
+          'Backup Ready',
+          'Keep the backup file to restore it later.',
+        );
+      }
     } catch (e) {
       Get.snackbar('Backup Failed', 'Could not create backup: $e');
     }
@@ -238,30 +257,112 @@ class _MorePageState extends State<MorePage> {
         database: db,
       );
 
-      final categoryController = _resolveCategoryController();
-      final incomeSourceController = _resolveIncomeSourceController();
-      final expenseController = _resolveExpenseController();
-      final incomeController = _resolveIncomeController();
-      final lendBorrowController = _resolveLendBorrowController();
-
-      await categoryController.loadCategories();
-      await incomeSourceController.loadIncomeSources();
-      await expenseController.loadExpenses();
-      await incomeController.loadIncomes();
-      await lendBorrowController.loadEntries();
-      if (Get.isRegistered<AccountController>()) {
-        await Get.find<AccountController>().reload();
-      }
-      if (Get.isRegistered<BankController>()) {
-        await Get.find<BankController>().loadBanks();
-      }
-      if (Get.isRegistered<AccountTypeController>()) {
-        await Get.find<AccountTypeController>().load();
-      }
-
+      await _reloadData();
       Get.snackbar('Restore Complete', 'Data restored from backup file.');
     } catch (e) {
       Get.snackbar('Restore Failed', 'Could not restore backup: $e');
+    }
+  }
+
+  Future<void> _clearData() async {
+    final action = await showDialog<_ClearDataAction>(
+      context: context,
+      builder: (context) {
+        final colors = Theme.of(context).colorScheme;
+        return AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          scrollable: true,
+          title: const Text('Clear all data?'),
+          content: const Text(
+            'This permanently deletes your accounts, transactions, and custom '
+            'lists on this device. The standard account types will be restored. '
+            'Back up first to keep a copy.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, _ClearDataAction.backup),
+              child: const Text('Back up first'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
+              onPressed: () => Navigator.pop(context, _ClearDataAction.clear),
+              child: const Text('Clear data'),
+            ),
+          ],
+        );
+      },
+    );
+    if (!mounted || action == null) return;
+    if (action == _ClearDataAction.backup) {
+      await _backupData();
+      return;
+    }
+
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final progress = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const PopScope<void>(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            children: [
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 3),
+              ),
+              SizedBox(width: 16),
+              Expanded(child: Text('Clearing data…')),
+            ],
+          ),
+        ),
+      ),
+    );
+    unawaited(navigator.push(progress));
+    var cleared = false;
+    var title = 'Data cleared';
+    var message = 'You can start adding new records.';
+    try {
+      await Get.find<AppDatabase>().clearAllData();
+      cleared = true;
+      await _reloadData();
+    } catch (_) {
+      if (cleared) {
+        message = 'Reopen EXPTRA to refresh your screens.';
+      } else {
+        title = 'Could not clear data';
+        message = 'Your data is still on this device.';
+      }
+    } finally {
+      if (navigator.mounted && progress.isActive) {
+        navigator.removeRoute(progress);
+      }
+    }
+    if (mounted) Get.snackbar(title, message);
+  }
+
+  Future<void> _reloadData() async {
+    if (Get.isRegistered<AccountController>()) {
+      Get.find<AccountController>().snapshots.clear();
+    }
+    await _resolveCategoryController().loadCategories();
+    await _resolveIncomeSourceController().loadIncomeSources();
+    await _resolveExpenseController().loadExpenses();
+    await _resolveIncomeController().loadIncomes();
+    await _resolveLendBorrowController().loadEntries();
+    if (Get.isRegistered<BankController>()) {
+      await Get.find<BankController>().loadBanks();
+    }
+    if (Get.isRegistered<AccountTypeController>()) {
+      await Get.find<AccountTypeController>().load();
     }
   }
 

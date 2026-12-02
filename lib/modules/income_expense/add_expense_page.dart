@@ -66,8 +66,10 @@ class _AddExpensePageState extends State<AddExpensePage> {
           const SizedBox(height: 16),
           Obx(() {
             final items = categoryController.categories;
-            final selected = items.any((x) => x.id == _selectedCategoryId)
-                ? _selectedCategoryId
+            final preferredId =
+                _selectedCategoryId ?? (_isEdit ? null : items.firstOrNull?.id);
+            final selected = items.any((x) => x.id == preferredId)
+                ? preferredId
                 : null;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -76,6 +78,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
                   key: ValueKey(selected),
                   initialValue: selected,
                   isExpanded: true,
+                  disabledHint: const Text('No categories yet'),
                   decoration: const InputDecoration(
                     labelText: 'Expense Category',
                   ),
@@ -87,9 +90,15 @@ class _AddExpensePageState extends State<AddExpensePage> {
                         ),
                       )
                       .toList(),
-                  onChanged: (v) => setState(() => _selectedCategoryId = v),
-                  validator: (v) =>
-                      v == null ? 'Select an expense category' : null,
+                  onChanged: items.isEmpty
+                      ? null
+                      : (v) => setState(() => _selectedCategoryId = v),
+                  onSaved: (v) => _selectedCategoryId = v,
+                  validator: (v) => items.isEmpty
+                      ? 'Add an expense category first'
+                      : v == null
+                      ? 'Select an expense category'
+                      : null,
                 ),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -104,6 +113,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
           }),
           const SizedBox(height: 16),
           AccountSelector(
+            transactionDate: _selectedDate,
             value: _accountId,
             label: 'Paid From',
             onChanged: (v) => setState(() => _accountId = v),
@@ -146,7 +156,9 @@ class _AddExpensePageState extends State<AddExpensePage> {
   }
 
   void _submitForm() {
-    if (!_formKey.currentState!.validate()) return;
+    final form = _formKey.currentState!;
+    if (!form.validate()) return;
+    form.save();
 
     if (_selectedCategoryId == null) {
       Get.snackbar('Error', 'Please select an expense category');

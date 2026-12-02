@@ -107,105 +107,105 @@ class _FinancialHistoryPageState extends State<FinancialHistoryPage> {
             ),
             onChanged: (v) => setState(() => query = v),
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _dropdown(
-                'Account',
-                accountId,
-                accounts
-                    .map((a) => (a.id, '${a.institutionName} ${a.name}'.trim()))
-                    .toList(),
-                (v) => setState(() => accountId = v),
-              ),
-              _dropdown(
-                'Bank',
-                institution,
-                institutions.map((s) => (s, s)).toList(),
-                (v) => setState(() => institution = v),
-              ),
-              _dropdown(
-                'Type',
-                type,
-                [
-                  'income',
-                  'expense',
-                  'transfer',
-                  'lend',
-                  'borrow',
-                  'adjustment',
-                ].map((s) => (s, s)).toList(),
-                (v) => setState(() => type = v),
-              ),
-              _dropdown(
-                'Category',
-                categoryId,
-                categories
-                    .where((c) => !c.isDeleted)
-                    .map((c) => (c.id, c.name))
-                    .toList(),
-                (v) => setState(() => categoryId = v),
-              ),
-              _dropdown(
-                'Source',
-                sourceId,
-                sources
-                    .where((s) => !s.isDeleted)
-                    .map((s) => (s.id, s.name))
-                    .toList(),
-                (v) => setState(() => sourceId = v),
-              ),
-              _dropdown(
-                'Person',
-                person,
-                people.map((s) => (s, s)).toList(),
-                (v) => setState(() => person = v),
-              ),
-            ],
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = 12.0;
+              final minWidth = MediaQuery.textScalerOf(context).scale(136);
+              final width = constraints.maxWidth >= 2 * minWidth + gap
+                  ? (constraints.maxWidth - gap) / 2
+                  : constraints.maxWidth;
+              final filters = [
+                _dropdown(
+                  'Account',
+                  accountId,
+                  accounts
+                      .map(
+                        (a) => (a.id, '${a.institutionName} ${a.name}'.trim()),
+                      )
+                      .toList(),
+                  (v) => setState(() => accountId = v),
+                ),
+                _dropdown(
+                  'Bank',
+                  institution,
+                  institutions.map((s) => (s, s)).toList(),
+                  (v) => setState(() => institution = v),
+                ),
+                _dropdown('Type', type, const [
+                  ('income', 'Income'),
+                  ('expense', 'Expense'),
+                  ('transfer', 'Transfer'),
+                  ('lend', 'Lend'),
+                  ('borrow', 'Borrow'),
+                  ('adjustment', 'Adjustment'),
+                ], (v) => setState(() => type = v)),
+                _dropdown(
+                  'Category',
+                  categoryId,
+                  categories
+                      .where((c) => !c.isDeleted)
+                      .map((c) => (c.id, c.name))
+                      .toList(),
+                  (v) => setState(() => categoryId = v),
+                ),
+                _dropdown(
+                  'Source',
+                  sourceId,
+                  sources
+                      .where((s) => !s.isDeleted)
+                      .map((s) => (s.id, s.name))
+                      .toList(),
+                  (v) => setState(() => sourceId = v),
+                ),
+                _dropdown(
+                  'Person',
+                  person,
+                  people.map((s) => (s, s)).toList(),
+                  (v) => setState(() => person = v),
+                ),
+                _amountFilter('Min amount', min),
+                _amountFilter('Max amount', max),
+              ];
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final filter in filters)
+                    SizedBox(width: width, child: filter),
+                ],
+              );
+            },
           ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
-                child: TextField(
-                  controller: min,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Min amount'),
-                  onChanged: (_) => setState(() {}),
+                child: OutlinedButton.icon(
+                  onPressed: _selectDateRange,
+                  icon: const Icon(Icons.date_range),
+                  label: Text(
+                    range == null
+                        ? 'Date range'
+                        : '${DateHelper.formatDate(range!.start)} – ${DateHelper.formatDate(range!.end)}',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: max,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Max amount'),
-                  onChanged: (_) => setState(() {}),
+              if (range != null)
+                IconButton(
+                  tooltip: 'Clear date range',
+                  onPressed: () => setState(() => range = null),
+                  icon: const Icon(Icons.close),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Date range',
-                icon: const Icon(Icons.date_range),
-                onPressed: () async {
-                  final picked = await showDateRangePicker(
-                    context: context,
-                    firstDate: DateTime(1900),
-                    lastDate: DateTime.now(),
-                    initialDateRange: range,
-                  );
-                  if (picked != null) setState(() => range = picked);
-                },
-              ),
             ],
           ),
-          if (range != null)
+          const SizedBox(height: 16),
+          if (filtered.isNotEmpty)
             Text(
-              '${DateHelper.formatDate(range!.start)} – ${DateHelper.formatDate(range!.end)}',
+              '${filtered.length} ${filtered.length == 1 ? 'transaction' : 'transactions'}',
+              style: Theme.of(context).textTheme.labelLarge,
             ),
-          Text(
-            '${filtered.length} transactions',
-            style: Theme.of(context).textTheme.labelLarge,
-          ),
           for (final e in filtered)
             AppFinancialListRow(
               title: e.title,
@@ -217,32 +217,55 @@ class _FinancialHistoryPageState extends State<FinancialHistoryPage> {
                   Get.to(() => AccountDetailPage(accountId: e.accountId)),
             ),
           if (filtered.isEmpty)
-            const ListTile(title: Text('No matching transactions')),
+            const AppEmptyState(
+              title: 'No matching transactions',
+              message: 'Try a different search or change the filters.',
+            ),
         ],
       );
     }),
   );
+
+  Future<void> _selectDateRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(1900),
+      lastDate: DateTime.now(),
+      initialDateRange: range,
+    );
+    if (mounted && picked != null) setState(() => range = picked);
+  }
+
+  Widget _amountFilter(String label, TextEditingController controller) =>
+      TextField(
+        controller: controller,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: label),
+        onChanged: (_) => setState(() {}),
+      );
 
   Widget _dropdown(
     String label,
     String? value,
     List<(String, String)> values,
     ValueChanged<String?> onChanged,
-  ) => SizedBox(
-    width: 155,
-    child: DropdownButtonFormField<String>(
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(labelText: label),
-      items: [
-        DropdownMenuItem<String>(value: null, child: Text('All $label')),
-        for (final (id, text) in values)
-          DropdownMenuItem(
-            value: id,
-            child: Text(text, overflow: TextOverflow.ellipsis),
-          ),
-      ],
-      onChanged: onChanged,
-    ),
+  ) => DropdownButtonFormField<String>(
+    initialValue: value,
+    isExpanded: true,
+    decoration: InputDecoration(labelText: label),
+    items: [
+      DropdownMenuItem<String>(
+        child: Text(
+          'Any ${label.toLowerCase()}',
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      for (final (id, text) in values)
+        DropdownMenuItem(
+          value: id,
+          child: Text(text, overflow: TextOverflow.ellipsis),
+        ),
+    ],
+    onChanged: onChanged,
   );
 }

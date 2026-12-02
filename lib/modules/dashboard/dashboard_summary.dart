@@ -2,18 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../core/utils/helpers.dart';
+import '../../core/widgets/app_ui.dart';
 import '../../data/services/financial_calculator.dart';
 import '../accounts/accounts_page.dart';
 import '../lend_borrow/lend_borrow_page.dart';
 
 class DashboardHeroCard extends StatelessWidget {
   final FinancialPosition position;
-  const DashboardHeroCard({super.key, required this.position});
+  final PeriodComparison month;
+  final VoidCallback onIncome;
+  final VoidCallback onExpense;
+  const DashboardHeroCard({
+    super.key,
+    required this.position,
+    required this.month,
+    required this.onIncome,
+    required this.onExpense,
+  });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context).textTheme;
+    final dividerColor = scheme.onPrimaryContainer.withValues(alpha: .2);
     return Card(
       color: scheme.primaryContainer,
       elevation: 0,
@@ -39,10 +50,7 @@ class DashboardHeroCard extends StatelessWidget {
               height: 42,
             ),
             const SizedBox(height: 12),
-            Divider(
-              height: 1,
-              color: scheme.onPrimaryContainer.withValues(alpha: .2),
-            ),
+            Divider(height: 1, color: dividerColor),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -104,6 +112,14 @@ class DashboardHeroCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 12),
+            Divider(height: 1, color: dividerColor),
+            const SizedBox(height: 12),
+            _MonthlySummary(
+              month: month,
+              onIncome: onIncome,
+              onExpense: onExpense,
             ),
           ],
         ),
@@ -177,12 +193,11 @@ class _HeroMetric extends StatelessWidget {
   }
 }
 
-class MonthlySummary extends StatelessWidget {
+class _MonthlySummary extends StatelessWidget {
   final PeriodComparison month;
   final VoidCallback onIncome;
   final VoidCallback onExpense;
-  const MonthlySummary({
-    super.key,
+  const _MonthlySummary({
     required this.month,
     required this.onIncome,
     required this.onExpense,
@@ -197,13 +212,17 @@ class MonthlySummary extends StatelessWidget {
       children: [
         Text(
           'This Month',
-          style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          style: theme.titleMedium?.copyWith(
+            color: scheme.onPrimaryContainer,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: _MonthlyMetric(
+              child: _HeroMetric(
                 label: 'Income',
                 icon: Icons.add_circle_outline_rounded,
                 amount: month.income,
@@ -212,7 +231,7 @@ class MonthlySummary extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: _MonthlyMetric(
+              child: _HeroMetric(
                 label: 'Expense',
                 icon: Icons.remove_circle_outline_rounded,
                 amount: month.expense,
@@ -223,26 +242,27 @@ class MonthlySummary extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 2),
           child: Row(
             children: [
               Expanded(
+                flex: 3,
                 child: Text(
                   'Net Cash Flow',
                   style: theme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                    color: scheme.onPrimaryContainer,
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Flexible(
-                child: Text(
+                flex: 2,
+                child: AppTrailingAmount(
                   CurrencyHelper.formatSignedAmount(
                     Money.bdt(month.netCashFlow),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: theme.titleMedium?.copyWith(
+                    color: scheme.onPrimaryContainer,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -251,63 +271,6 @@ class MonthlySummary extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _MonthlyMetric extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final int amount;
-  final VoidCallback onTap;
-  const _MonthlyMetric({
-    required this.label,
-    required this.icon,
-    required this.amount,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final theme = Theme.of(context).textTheme;
-    return Card(
-      color: scheme.surfaceContainerLow,
-      elevation: 0,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(icon, size: 18, color: scheme.onSurfaceVariant),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.labelLarge?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              _AmountText(
-                amount: amount,
-                style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                height: 25,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

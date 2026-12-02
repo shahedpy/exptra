@@ -127,7 +127,7 @@ class _CategoryPageState extends State<CategoryPage> {
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: ColorHelper.getCategoryColors().map((color) {
+                  children: ColorHelper.swatches.map((color) {
                     final isSelected =
                         _selectedColor.toARGB32() == color.toARGB32();
                     return GestureDetector(

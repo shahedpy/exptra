@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+
+import '../../core/db/app_database.dart';
 import '../../core/utils/helpers.dart';
 import '../../core/widgets/app_ui.dart';
-import '../../core/db/app_database.dart';
 import '../../data/services/financial_calculator.dart';
 import 'account_controller.dart';
+import 'account_form_page.dart';
+
+enum _AccountPickerAction { addAccount }
 
 class AccountSelector extends StatelessWidget {
   final String? value;
   final ValueChanged<String?> onChanged;
   final String label;
+  final DateTime transactionDate;
   final String? excludeId;
   final String? helperText;
   const AccountSelector({
@@ -17,6 +22,7 @@ class AccountSelector extends StatelessWidget {
     required this.value,
     required this.onChanged,
     required this.label,
+    required this.transactionDate,
     this.excludeId,
     this.helperText,
   });
@@ -25,63 +31,77 @@ class AccountSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = Get.find<AccountController>();
     return Obx(() {
-      final accounts = controller.activeAccounts
-          .where((a) => a.id != excludeId)
-          .toList();
+      final activeAccounts = controller.activeAccounts;
+      final accounts = activeAccounts.where((a) => a.id != excludeId).toList();
       final selected = accounts.where((a) => a.id == value).firstOrNull;
+      final canSelect = accounts.isNotEmpty;
       return FormField<String>(
         key: ValueKey('$label-$value-$excludeId'),
         initialValue: selected?.id,
-        validator: (_) => accounts.isNotEmpty && selected == null
-            ? 'Select an account'
-            : null,
-        builder: (field) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: accounts.isEmpty
-                  ? null
-                  : () async {
-                      final result = await _pick(context, controller, accounts);
-                      if (result != null) {
-                        onChanged(result);
-                        field.didChange(result);
-                      }
-                    },
-              child: InputDecorator(
-                decoration: InputDecoration(
-                  labelText: label,
-                  errorText: field.errorText,
-                  helperText: accounts.isEmpty
-                      ? 'Add an account first'
-                      : selected == null
-                      ? helperText ?? 'Choose an account'
-                      : null,
-                  suffixIcon: const Icon(Icons.arrow_drop_down_rounded),
+        validator: (_) =>
+            canSelect && selected == null ? 'Select an account' : null,
+        builder: (field) => InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () async {
+            FocusManager.instance.primaryFocus?.unfocus();
+            final choice = canSelect
+                ? await _pick(field.context, controller, accounts)
+                : _AccountPickerAction.addAccount;
+            if (!field.mounted) return;
+
+            final id = switch (choice) {
+              String accountId => accountId,
+              _AccountPickerAction.addAccount =>
+                await Navigator.of(field.context).push<String>(
+                  MaterialPageRoute<String>(
+                    builder: (_) =>
+                        AccountFormPage(transactionDate: transactionDate),
+                  ),
                 ),
-                child: Text(
-                  selected == null
-                      ? 'Select account'
-                      : '${selected.institutionName.isEmpty ? '' : '${selected.institutionName} • '}${selected.name}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              _ => null,
+            };
+            if (id == null || !field.mounted) return;
+            field.didChange(id);
+            onChanged(id);
+          },
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: label,
+              errorText: field.errorText,
+              helperText: !canSelect
+                  ? activeAccounts.isEmpty
+                        ? 'No active accounts yet'
+                        : 'No other active accounts available'
+                  : selected == null
+                  ? helperText ?? 'Choose an account'
+                  : null,
+              helperMaxLines: 2,
+              suffixIcon: Icon(
+                canSelect ? Icons.arrow_drop_down_rounded : Icons.add_rounded,
               ),
             ),
-          ],
+            child: Text(
+              selected == null
+                  ? canSelect
+                        ? 'Select account'
+                        : 'Add Account'
+                  : '${selected.institutionName.isEmpty ? '' : '${selected.institutionName} • '}${selected.name}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ),
       );
     });
   }
 
-  Future<String?> _pick(
+  Future<Object?> _pick(
     BuildContext context,
     AccountController controller,
     List<Account> accounts,
   ) {
     String query = '';
-    return showModalBottomSheet<String>(
+    return showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -89,63 +109,88 @@ class AccountSelector extends StatelessWidget {
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setSheetState) {
           final calculator = controller.calculator.value;
-          final visible = accounts
-              .where(
-                (a) =>
-                    '${a.institutionName} ${a.name} ${calculator?.typeNameOf(a) ?? a.type}'
-                        .toLowerCase()
-                        .contains(query.toLowerCase()),
-              )
-              .toList();
+          final visible = accounts.where((account) {
+            final type = calculator?.typeNameOf(account) ?? account.type;
+            return '${account.institutionName} ${account.name} $type'
+                .toLowerCase()
+                .contains(query);
+          }).toList();
+          final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
           return Padding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              0,
-              16,
-              MediaQuery.viewInsetsOf(context).bottom + 16,
-            ),
-            child: SizedBox(
-              height: MediaQuery.sizeOf(context).height * .65,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Select Account',
-                    style: Theme.of(context).textTheme.titleLarge,
+            padding: EdgeInsets.only(bottom: keyboardInset),
+            child: SafeArea(
+              top: false,
+              child: FractionallySizedBox(
+                heightFactor: keyboardInset > 0 ? 1 : .65,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Select Account',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.search),
+                          hintText: 'Search accounts',
+                        ),
+                        onChanged: (value) => setSheetState(
+                          () => query = value.trim().toLowerCase(),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: visible.isEmpty
+                            ? ListView(
+                                children: const [
+                                  AppEmptyState(
+                                    title: 'No matching accounts',
+                                    message:
+                                        'Try another name or account type.',
+                                  ),
+                                ],
+                              )
+                            : ListView.builder(
+                                itemCount: visible.length,
+                                itemBuilder: (_, i) {
+                                  final account = visible[i];
+                                  final type =
+                                      calculator?.typeNameOf(account) ??
+                                      account.type;
+                                  return AppFinancialListRow(
+                                    icon: Icons.account_balance_wallet_outlined,
+                                    title: account.name,
+                                    subtitle: account.institutionName.isEmpty
+                                        ? type
+                                        : '${account.institutionName} • $type',
+                                    amount: calculator == null
+                                        ? ''
+                                        : CurrencyHelper.formatAmount(
+                                            Money.bdt(
+                                              calculator.balanceOf(account),
+                                            ),
+                                          ),
+                                    onTap: () =>
+                                        Navigator.pop(sheetContext, account.id),
+                                  );
+                                },
+                              ),
+                      ),
+                      const SizedBox(height: 8),
+                      FilledButton.tonalIcon(
+                        onPressed: () => Navigator.pop(
+                          sheetContext,
+                          _AccountPickerAction.addAccount,
+                        ),
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Add Account'),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    autofocus: false,
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      hintText: 'Search accounts',
-                    ),
-                    onChanged: (v) => setSheetState(() => query = v),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: visible.length,
-                      itemBuilder: (_, i) {
-                        final a = visible[i];
-                        final calc = controller.calculator.value;
-                        return AppFinancialListRow(
-                          icon: Icons.account_balance_wallet_outlined,
-                          title: a.name,
-                          subtitle: a.institutionName.isEmpty
-                              ? (calc?.typeNameOf(a) ?? a.type)
-                              : '${a.institutionName} • ${calc?.typeNameOf(a) ?? a.type}',
-                          amount: calc == null
-                              ? ''
-                              : CurrencyHelper.formatAmount(
-                                  Money.bdt(calc.balanceOf(a)),
-                                ),
-                          onTap: () => Navigator.pop(sheetContext, a.id),
-                        );
-                      },
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           );

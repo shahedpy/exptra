@@ -36,6 +36,12 @@ class FinancialReportsPage extends StatelessWidget {
           ifAbsent: () => value,
         );
       }
+      final receivables = calc.lends.where(
+        (l) => !l.isDeleted && calc.outstandingLend(l) > 0,
+      );
+      final payables = calc.borrows.where(
+        (b) => !b.isDeleted && calc.outstandingBorrow(b) > 0,
+      );
       final now = DateTime.now();
       final months = List.generate(
         6,
@@ -54,32 +60,43 @@ class FinancialReportsPage extends StatelessWidget {
             title: const Text('Search financial history'),
             onTap: () => Get.to(() => const FinancialHistoryPage()),
           ),
-          _title(context, 'Account balances'),
-          for (final a in accounts)
-            AppFinancialListRow(
-              title:
-                  '${a.institutionName.isEmpty ? '' : '${a.institutionName} • '}${a.name}',
-              amount: _money(calc.balanceOf(a)),
-              onTap: () => Get.to(() => AccountDetailPage(accountId: a.id)),
-            ),
-          _title(context, 'Bank balances'),
-          for (final entry in institutions.entries)
-            AppFinancialListRow(title: entry.key, amount: _money(entry.value)),
-          _title(context, 'Asset allocation'),
-          for (final entry in allocation.entries)
-            AppFinancialListRow(title: entry.key, amount: _money(entry.value)),
+          if (accounts.isEmpty)
+            const AppEmptyState(
+              title: 'No accounts yet',
+              message: 'Add an account to see balances and asset allocation.',
+            )
+          else ...[
+            _title(context, 'Account balances'),
+            for (final a in accounts)
+              AppFinancialListRow(
+                title: a.name,
+                subtitle: a.institutionName.isEmpty ? null : a.institutionName,
+                amount: _money(calc.balanceOf(a)),
+                onTap: () => Get.to(() => AccountDetailPage(accountId: a.id)),
+              ),
+            _title(context, 'Bank balances'),
+            for (final entry in institutions.entries)
+              AppFinancialListRow(
+                title: entry.key,
+                amount: _money(entry.value),
+              ),
+            _title(context, 'Asset allocation'),
+            for (final entry in allocation.entries)
+              AppFinancialListRow(
+                title: entry.key,
+                amount: _money(entry.value),
+              ),
+          ],
           _title(context, 'Money to receive'),
-          for (final l in calc.lends.where(
-            (l) => !l.isDeleted && calc.outstandingLend(l) > 0,
-          ))
+          if (receivables.isEmpty) const Text('No outstanding receivables'),
+          for (final l in receivables)
             AppFinancialListRow(
               title: l.personName,
               amount: _money(calc.outstandingLend(l)),
             ),
           _title(context, 'Money to pay'),
-          for (final b in calc.borrows.where(
-            (b) => !b.isDeleted && calc.outstandingBorrow(b) > 0,
-          ))
+          if (payables.isEmpty) const Text('No outstanding payables'),
+          for (final b in payables)
             AppFinancialListRow(
               title: b.personName,
               amount: _money(calc.outstandingBorrow(b)),
@@ -121,7 +138,7 @@ class FinancialReportsPage extends StatelessWidget {
   );
 
   Widget _title(BuildContext context, String title) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
+    padding: const EdgeInsets.only(top: 20, bottom: 6),
     child: Text(title, style: Theme.of(context).textTheme.titleMedium),
   );
   String _money(int cents) => CurrencyHelper.formatAmount(Money.bdt(cents));

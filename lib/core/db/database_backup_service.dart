@@ -191,20 +191,7 @@ class DatabaseBackupService {
     final parsedBorrows = borrowsRaw is List ? borrowsRaw : const [];
 
     await database.transaction(() async {
-      await database.delete(database.borrowRepayments).go();
-      await database.delete(database.lendRepayments).go();
-      await database.delete(database.balanceAdjustments).go();
-      await database.delete(database.accountBalanceSnapshots).go();
-      await database.delete(database.accountTransfers).go();
-      await database.delete(database.borrows).go();
-      await database.delete(database.lends).go();
-      await database.delete(database.incomes).go();
-      await database.delete(database.incomeSources).go();
-      await database.delete(database.expenses).go();
-      await database.delete(database.expenseCategories).go();
-      await database.delete(database.accounts).go();
-      await database.delete(database.accountTypes).go();
-      await database.delete(database.banks).go();
+      await database.deleteAllRows();
 
       final typesRaw = decoded['accountTypes'];
       if (typesRaw is List) {

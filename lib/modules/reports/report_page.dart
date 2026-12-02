@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../core/constants/app_constants.dart';
 import '../../core/utils/helpers.dart';
 import '../../core/widgets/app_ui.dart';
 import 'report_controller.dart';
@@ -16,69 +15,155 @@ class ReportPage extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Reports'),
-        actions: [
-          IconButton(
-            tooltip: 'Financial reports',
-            icon: const Icon(Icons.account_balance_wallet_outlined),
-            onPressed: () => Get.to(() => const FinancialReportsPage()),
-          ),
-        ],
-      ),
-      body: Obx(
-        () => Column(
-          children: [
-            _buildSummaryCard(theme, controller),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Card(
-                color: theme.colorScheme.surfaceContainerLow,
-                elevation: 0,
-                child: ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.account_balance_wallet_outlined),
-                  title: const Text('Accounts & Finance'),
-                  subtitle: const Text('Balances, statements and history'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Get.to(() => const FinancialReportsPage()),
-                ),
+      appBar: AppBar(title: const Text('Reports')),
+      body: Obx(() {
+        final dataType = controller.selectedDataType.value;
+        final reportType = controller.selectedType.value;
+        final isMonthly = reportType == ReportType.monthWise;
+        final items = controller.activeReport.toList();
+        final maxAmount = items.fold<double>(
+          0,
+          (max, item) => item.amount > max ? item.amount : max,
+        );
+
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              sliver: SliverList.list(
+                children: [
+                  Card(
+                    elevation: 0,
+                    child: ListTile(
+                      leading: const Icon(
+                        Icons.account_balance_wallet_outlined,
+                      ),
+                      title: const Text('Accounts & Finance'),
+                      subtitle: const Text('Balances, statements and history'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Get.to(() => const FinancialReportsPage()),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final (value, label) in const [
+                        (ReportDataType.income, 'Income'),
+                        (ReportDataType.expense, 'Expense'),
+                        (ReportDataType.lend, 'Lend'),
+                        (ReportDataType.borrow, 'Borrow'),
+                      ])
+                        ChoiceChip(
+                          label: Text(label),
+                          selected: dataType == value,
+                          showCheckmark: false,
+                          onSelected: (_) => controller.changeDataType(value),
+                        ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final (value, label) in [
+                        (ReportType.dailyWise, 'Daily'),
+                        (ReportType.monthWise, 'Monthly'),
+                        (
+                          ReportType.categoryWise,
+                          switch (dataType) {
+                            ReportDataType.income => 'By source',
+                            ReportDataType.expense => 'By category',
+                            _ => 'By person',
+                          },
+                        ),
+                      ])
+                        ChoiceChip(
+                          label: Text(label),
+                          selected: reportType == value,
+                          showCheckmark: false,
+                          onSelected: (_) => controller.changeType(value),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (!isMonthly) _buildMonthSelector(controller),
+                  _buildSummaryCard(theme, isMonthly, items),
+                ],
               ),
             ),
-            _buildDataTypeSelector(controller),
-            _buildTypeSelector(controller),
-            if (controller.selectedType.value != ReportType.monthWise)
-              _buildMonthSelector(controller),
-            Expanded(child: _buildReportList(theme, controller)),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              sliver: items.isEmpty
+                  ? SliverToBoxAdapter(
+                      child: AppEmptyState(
+                        title: 'No transactions',
+                        message: isMonthly
+                            ? 'Transactions will appear here as you record them.'
+                            : 'Choose another month to see more transactions.',
+                      ),
+                    )
+                  : SliverList.builder(
+                      itemCount: items.length,
+                      itemBuilder: (_, index) => _buildReportRow(
+                        theme,
+                        controller,
+                        items[index],
+                        maxAmount,
+                      ),
+                    ),
+            ),
           ],
-        ),
-      ),
+        );
+      }),
     );
   }
 
-  Widget _buildSummaryCard(ThemeData theme, ReportController controller) {
+  Widget _buildSummaryCard(
+    ThemeData theme,
+    bool isMonthly,
+    List<ReportSummaryItem> items,
+  ) {
+    final total = items.fold<double>(0, (sum, item) => sum + item.amount);
+    final count = items.fold<int>(
+      0,
+      (sum, item) => sum + item.transactionCount,
+    );
+    final color = theme.colorScheme.onPrimaryContainer;
     return Card(
       color: theme.colorScheme.primaryContainer,
       elevation: 0,
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: Padding(
-        padding: const EdgeInsets.all(AppConstants.defaultPadding),
-        child: Row(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: _summaryItem(
-                title: 'Total',
-                value: CurrencyHelper.formatAmount(
-                  controller.totalAmount.value,
+            if (isMonthly) ...[
+              Text(
+                'All months',
+                style: theme.textTheme.labelLarge?.copyWith(color: color),
+              ),
+              const SizedBox(height: 8),
+            ],
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _summaryItem(
+                    title: 'Total',
+                    value: CurrencyHelper.formatAmount(total),
+                    color: color,
+                  ),
                 ),
-              ),
-            ),
-            Expanded(
-              child: _summaryItem(
-                title: 'Transactions',
-                value: controller.totalTransactions.value.toString(),
-                alignEnd: true,
-              ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _summaryItem(
+                    title: 'Transactions',
+                    value: count.toString(),
+                    color: color,
+                    alignEnd: true,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -89,227 +174,103 @@ class ReportPage extends StatelessWidget {
   Widget _summaryItem({
     required String title,
     required String value,
+    required Color color,
     bool alignEnd = false,
-  }) {
-    final alignment = alignEnd
+  }) => Column(
+    crossAxisAlignment: alignEnd
         ? CrossAxisAlignment.end
-        : CrossAxisAlignment.start;
-    return Column(
-      crossAxisAlignment: alignment,
-      children: [
-        Text(title, style: const TextStyle(fontSize: 12)),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-          textAlign: alignEnd ? TextAlign.right : TextAlign.left,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTypeSelector(ReportController controller) {
-    final selectedDataType = controller.selectedDataType.value;
-    final isExpense = selectedDataType == ReportDataType.expense;
-    final isIncome = selectedDataType == ReportDataType.income;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppConstants.defaultPadding,
+        : CrossAxisAlignment.start,
+    children: [
+      Text(
+        title,
+        style: TextStyle(color: color, fontSize: 12),
+        textAlign: alignEnd ? TextAlign.end : TextAlign.start,
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            SegmentedButton<ReportType>(
-              segments: [
-                ButtonSegment<ReportType>(
-                  value: ReportType.dailyWise,
-                  label: Text('Daily'),
-                  icon: Icon(Icons.view_day_rounded),
-                ),
-                ButtonSegment<ReportType>(
-                  value: ReportType.monthWise,
-                  label: Text('Month'),
-                  icon: Icon(Icons.calendar_month_rounded),
-                ),
-                ButtonSegment<ReportType>(
-                  value: ReportType.categoryWise,
-                  label: Text(
-                    isExpense
-                        ? 'Category'
-                        : isIncome
-                        ? 'Source'
-                        : 'Person',
-                  ),
-                  icon: Icon(
-                    isExpense
-                        ? Icons.category_rounded
-                        : isIncome
-                        ? Icons.account_balance_wallet_rounded
-                        : Icons.person_rounded,
-                  ),
-                ),
-              ],
-              selected: {controller.selectedType.value},
-              onSelectionChanged: (types) {
-                if (types.isNotEmpty) {
-                  controller.changeType(types.first);
-                }
-              },
-              showSelectedIcon: false,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDataTypeSelector(ReportController controller) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppConstants.defaultPadding,
-        0,
-        AppConstants.defaultPadding,
-        8,
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SegmentedButton<ReportDataType>(
-          segments: const [
-            ButtonSegment<ReportDataType>(
-              value: ReportDataType.income,
-              label: Text('Inc'),
-              icon: Icon(Icons.add_circle_outline_rounded),
-            ),
-            ButtonSegment<ReportDataType>(
-              value: ReportDataType.expense,
-              label: Text('Exp'),
-              icon: Icon(Icons.remove_circle_outline_rounded),
-            ),
-            ButtonSegment<ReportDataType>(
-              value: ReportDataType.lend,
-              label: Text('Len'),
-              icon: Icon(Icons.call_made_rounded),
-            ),
-            ButtonSegment<ReportDataType>(
-              value: ReportDataType.borrow,
-              label: Text('Bor'),
-              icon: Icon(Icons.call_received_rounded),
-            ),
-          ],
-          selected: {controller.selectedDataType.value},
-          onSelectionChanged: (types) {
-            if (types.isNotEmpty) {
-              controller.changeDataType(types.first);
-            }
-          },
-          showSelectedIcon: false,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMonthSelector(ReportController controller) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppConstants.defaultPadding,
-        8,
-        AppConstants.defaultPadding,
-        0,
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: controller.previousMonth,
-            icon: const Icon(Icons.chevron_left_rounded),
-          ),
-          Expanded(
-            child: Center(
-              child: Text(
-                DateHelper.formatMonthYear(controller.selectedMonth.value),
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-          IconButton(
-            onPressed: controller.canMoveToNextMonth
-                ? controller.nextMonth
-                : null,
-            icon: const Icon(Icons.chevron_right_rounded),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildReportList(ThemeData theme, ReportController controller) {
-    final items = controller.activeReport;
-    if (items.isEmpty) {
-      return Center(
+      const SizedBox(height: 4),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
         child: Text(
-          'No data for ${controller.reportTitle.toLowerCase()}',
-          style: theme.textTheme.bodyMedium,
+          value,
+          style: TextStyle(color: color, fontWeight: FontWeight.w700),
         ),
-      );
-    }
+      ),
+    ],
+  );
 
-    final maxAmount = items
-        .map((item) => item.amount)
-        .fold<double>(0, (prev, current) => current > prev ? current : prev);
+  Widget _buildMonthSelector(ReportController controller) => Row(
+    children: [
+      IconButton(
+        tooltip: 'Previous month',
+        onPressed: controller.previousMonth,
+        icon: const Icon(Icons.chevron_left_rounded),
+      ),
+      Expanded(
+        child: Text(
+          DateHelper.formatMonthYear(controller.selectedMonth.value),
+          style: const TextStyle(fontWeight: FontWeight.w600),
+          textAlign: TextAlign.center,
+        ),
+      ),
+      IconButton(
+        tooltip: 'Next month',
+        onPressed: controller.canMoveToNextMonth ? controller.nextMonth : null,
+        icon: const Icon(Icons.chevron_right_rounded),
+      ),
+    ],
+  );
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(AppConstants.defaultPadding),
-      itemCount: items.length,
-      itemBuilder: (_, index) {
-        final item = items[index];
-        final progress = maxAmount <= 0 ? 0.0 : item.amount / maxAmount;
-        final color = controller.colorForItem(item, theme);
-
-        return Card(
-          color: theme.colorScheme.surfaceContainerLow,
-          elevation: 0,
-          margin: const EdgeInsets.only(bottom: 10),
-          child: Padding(
-            padding: const EdgeInsets.all(AppConstants.defaultPadding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildReportRow(
+    ThemeData theme,
+    ReportController controller,
+    ReportSummaryItem item,
+    double maxAmount,
+  ) {
+    final progress = maxAmount <= 0
+        ? 0.0
+        : (item.amount / maxAmount).clamp(0.0, 1.0);
+    final color = controller.colorForItem(item, theme);
+    return Card(
+      color: theme.colorScheme.surfaceContainerLow,
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        item.label,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    Flexible(
-                      child: AppTrailingAmount(
-                        CurrencyHelper.formatAmount(item.amount),
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ],
+                Expanded(
+                  child: Text(
+                    item.label,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 ),
-                const SizedBox(height: 6),
-                LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 8,
-                  color: color,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${item.transactionCount} transaction(s)',
-                  style: theme.textTheme.bodySmall,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: AppTrailingAmount(
+                    CurrencyHelper.formatAmount(item.amount),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
               ],
             ),
-          ),
-        );
-      },
+            const SizedBox(height: 6),
+            LinearProgressIndicator(
+              value: progress,
+              minHeight: 8,
+              color: color,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${item.transactionCount} ${item.transactionCount == 1 ? 'transaction' : 'transactions'}',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

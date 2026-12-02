@@ -83,6 +83,7 @@ class _TransferPageState extends State<TransferPage> {
           ),
           const SizedBox(height: 16),
           AccountSelector(
+            transactionDate: date,
             value: from,
             label: 'From',
             helperText: 'Source account',
@@ -106,6 +107,7 @@ class _TransferPageState extends State<TransferPage> {
             ),
           ),
           AccountSelector(
+            transactionDate: date,
             value: to,
             label: 'To',
             helperText: 'Destination account',

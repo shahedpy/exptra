@@ -40,8 +40,12 @@ class MasterDataList<T> extends StatefulWidget {
   State<MasterDataList<T>> createState() => _MasterDataListState<T>();
 }
 
-class _MasterDataListState<T> extends State<MasterDataList<T>> {
+class _MasterDataListState<T> extends State<MasterDataList<T>>
+    with AutomaticKeepAliveClientMixin<MasterDataList<T>> {
   final _searchController = TextEditingController();
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void dispose() {
@@ -51,6 +55,7 @@ class _MasterDataListState<T> extends State<MasterDataList<T>> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final gestureActions = widget.useGestureActions;
     final searchText = _searchController.text;
     final query = (gestureActions ? searchText.trim() : searchText)
@@ -62,8 +67,9 @@ class _MasterDataListState<T> extends State<MasterDataList<T>> {
     final scheme = theme.colorScheme;
     final addLabel = 'Add ${widget.singular}';
     final singular = widget.singular.toLowerCase();
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     final listPadding = gestureActions
-        ? EdgeInsets.only(bottom: 88 + MediaQuery.paddingOf(context).bottom)
+        ? EdgeInsets.only(bottom: 88 + bottomInset)
         : null;
 
     Widget row(T item, int index, {required bool reorder}) {
@@ -88,7 +94,7 @@ class _MasterDataListState<T> extends State<MasterDataList<T>> {
               ),
         title: Text(
           widget.nameOf(item),
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: widget.subtitleOf == null
@@ -142,85 +148,108 @@ class _MasterDataListState<T> extends State<MasterDataList<T>> {
             message: 'Try another search.',
           );
 
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
-      floatingActionButton: gestureActions
-          ? FloatingActionButton.extended(
-              onPressed: widget.onAdd,
-              icon: const Icon(Icons.add_rounded),
-              label: Text(addLabel),
-            )
-          : null,
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search_rounded),
-                hintText: 'Search ${widget.title.toLowerCase()}',
-                suffixIcon: gestureActions && searchText.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Clear search',
-                        onPressed: () => setState(_searchController.clear),
-                        icon: const Icon(Icons.close_rounded),
-                      )
-                    : null,
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 12),
-            if (!gestureActions) ...[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton.icon(
-                  onPressed: widget.onAdd,
-                  icon: const Icon(Icons.add_rounded),
-                  label: Text(addLabel),
-                ),
-              ),
-              const SizedBox(height: 16),
-            ] else if (!widget.loading && visible.isNotEmpty) ...[
-              Text(
-                'Tap to edit. Touch and hold to delete.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-            Expanded(
-              child: widget.loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : visible.isEmpty
-                  ? gestureActions
-                        ? ListView(padding: listPadding, children: [emptyState])
-                        : emptyState
-                  : query.isNotEmpty
-                  ? ListView.builder(
-                      padding: listPadding,
-                      keyboardDismissBehavior: gestureActions
-                          ? ScrollViewKeyboardDismissBehavior.onDrag
-                          : null,
-                      itemCount: visible.length,
-                      itemBuilder: (_, i) => row(visible[i], i, reorder: false),
+    final content = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _searchController,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search_rounded),
+              hintText: 'Search',
+              suffixIcon: gestureActions && searchText.isNotEmpty
+                  ? IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: () => setState(_searchController.clear),
+                      icon: const Icon(Icons.close_rounded),
                     )
-                  : ReorderableListView.builder(
-                      padding: listPadding,
-                      keyboardDismissBehavior: gestureActions
-                          ? ScrollViewKeyboardDismissBehavior.onDrag
-                          : ScrollViewKeyboardDismissBehavior.manual,
-                      buildDefaultDragHandles: false,
-                      itemCount: visible.length,
-                      onReorderItem: widget.onReorder,
-                      itemBuilder: (_, i) => row(visible[i], i, reorder: true),
-                    ),
+                  : null,
             ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 12),
+          if (!gestureActions) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                onPressed: widget.onAdd,
+                icon: const Icon(Icons.add_rounded),
+                label: Text(addLabel),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ] else if (!widget.loading && visible.isNotEmpty) ...[
+            Text(
+              'Tap to edit. Touch and hold to delete.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
           ],
-        ),
+          Expanded(
+            child: widget.loading
+                ? const Center(child: CircularProgressIndicator())
+                : visible.isEmpty
+                ? gestureActions
+                      ? ListView(
+                          primary: false,
+                          padding: listPadding,
+                          children: [emptyState],
+                        )
+                      : emptyState
+                : query.isNotEmpty
+                ? ListView.builder(
+                    primary: false,
+                    padding: listPadding,
+                    keyboardDismissBehavior: gestureActions
+                        ? ScrollViewKeyboardDismissBehavior.onDrag
+                        : null,
+                    itemCount: visible.length,
+                    itemBuilder: (_, i) => row(visible[i], i, reorder: false),
+                  )
+                : ReorderableListView.builder(
+                    primary: false,
+                    padding: listPadding,
+                    keyboardDismissBehavior: gestureActions
+                        ? ScrollViewKeyboardDismissBehavior.onDrag
+                        : ScrollViewKeyboardDismissBehavior.manual,
+                    buildDefaultDragHandles: false,
+                    itemCount: visible.length,
+                    onReorderItem: widget.onReorder,
+                    itemBuilder: (_, i) => row(visible[i], i, reorder: true),
+                  ),
+          ),
+        ],
       ),
+    );
+
+    return Stack(
+      children: [
+        content,
+        if (gestureActions)
+          PositionedDirectional(
+            start: 16,
+            end: 16,
+            bottom: 16 + bottomInset,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FloatingActionButton.extended(
+                heroTag: null,
+                onPressed: widget.onAdd,
+                icon: const Icon(Icons.add_rounded),
+                label: Flexible(
+                  child: Text(
+                    addLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

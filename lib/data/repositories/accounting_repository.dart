@@ -36,7 +36,7 @@ class AccountingRepository {
     return includeArchived ? rows : rows.where((a) => !a.isArchived).toList();
   }
 
-  Future<void> saveAccount({
+  Future<String> saveAccount({
     String? id,
     required String institutionName,
     required String name,
@@ -50,6 +50,7 @@ class AccountingRepository {
     bool includeInNetWorth = true,
     bool isArchived = false,
   }) async {
+    final accountId = id ?? _uuid.v4();
     final typeRepository = AccountTypeRepository(db);
     final accountType = accountTypeId == null
         ? await typeRepository.resolveLegacy(type)
@@ -63,7 +64,9 @@ class AccountingRepository {
             db.accounts,
           )..where((t) => t.id.equals(id))).getSingleOrNull();
     if (existing != null) {
-      await (db.update(db.accounts)..where((t) => t.id.equals(id!))).write(
+      await (db.update(
+        db.accounts,
+      )..where((t) => t.id.equals(accountId))).write(
         AccountsCompanion(
           institutionName: Value(institutionName),
           name: Value(name),
@@ -83,7 +86,7 @@ class AccountingRepository {
           .into(db.accounts)
           .insert(
             AccountsCompanion.insert(
-              id: id ?? _uuid.v4(),
+              id: accountId,
               institutionName: Value(institutionName),
               name: name,
               type: accountType.name,
@@ -98,6 +101,7 @@ class AccountingRepository {
             ),
           );
     }
+    return accountId;
   }
 
   Future<void> archiveAccount(String id, bool archived) =>

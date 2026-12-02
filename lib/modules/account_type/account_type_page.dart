@@ -7,7 +7,10 @@ import 'account_type_controller.dart';
 import 'account_type_form_page.dart';
 
 class AccountTypePage extends StatelessWidget {
-  const AccountTypePage({super.key});
+  const AccountTypePage({super.key, this.onCreated});
+
+  final ValueChanged<String>? onCreated;
+
   @override
   Widget build(BuildContext context) {
     final controller = Get.find<AccountTypeController>();
@@ -23,7 +26,10 @@ class AccountTypePage extends StatelessWidget {
         idOf: (x) => x.id,
         nameOf: (x) => x.name,
         subtitleOf: (x) => AccountTypeClass.label(x.classification),
-        onAdd: () => Get.to(() => const AccountTypeFormPage()),
+        onAdd: () async {
+          final id = await Get.to<String>(() => const AccountTypeFormPage());
+          if (context.mounted && id != null) onCreated?.call(id);
+        },
         onEdit: (x) => Get.to(() => AccountTypeFormPage(type: x)),
         onDelete: (x) => _confirmDelete(context, controller, x),
         onReorder: controller.reorder,

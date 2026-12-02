@@ -77,7 +77,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     );
     return Scaffold(
       appBar: AppBar(
-        title: Text('${account.institutionName} ${account.name}'.trim()),
+        title: const Text('Account Statement'),
         actions: [
           IconButton(
             icon: const Icon(Icons.edit),
@@ -96,6 +96,20 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
+                    account.name,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  Text(
+                    [
+                      if (account.institutionName.isNotEmpty)
+                        account.institutionName,
+                      calc.typeNameOf(account),
+                      account.currency,
+                    ].join(' • '),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
                     'Calculated balance',
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
@@ -105,7 +119,6 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                     ),
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
-                  Text('${calc.typeNameOf(account)} • ${account.currency}'),
                   if (latest != null)
                     Text(
                       'Last checked ${DateHelper.formatDate(latest.date)} • Difference ${CurrencyHelper.formatAmount(latest.difference)}',
@@ -113,15 +126,18 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                   if (latest != null &&
                       Money.cents(latest.difference) != 0 &&
                       !resolved(latest))
-                    const Text(
+                    Text(
                       'Reconciliation difference recorded',
-                      style: TextStyle(color: Colors.orange),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                 ],
               ),
             ),
           ),
-          Row(
+          Wrap(
+            spacing: 4,
             children: [
               TextButton.icon(
                 onPressed: () => _record(account),
@@ -136,11 +152,19 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                     lastDate: DateTime.now(),
                     initialDateRange: range,
                   );
-                  if (picked != null) setState(() => range = picked);
+                  if (mounted && picked != null) setState(() => range = picked);
                 },
                 icon: const Icon(Icons.date_range),
                 label: const Text('Dates'),
               ),
+              if (range != null)
+                InputChip(
+                  label: Text(
+                    '${DateHelper.formatDate(range!.start)} – ${DateHelper.formatDate(range!.end)}',
+                  ),
+                  deleteButtonTooltipMessage: 'Clear date range',
+                  onDeleted: () => setState(() => range = null),
+                ),
             ],
           ),
           TextField(
@@ -151,29 +175,25 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
             onChanged: (v) => setState(() => query = v),
           ),
           const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final t in [
-                  'all',
-                  'income',
-                  'expense',
-                  'transfer',
-                  'lend',
-                  'borrow',
-                  'adjustment',
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: ChoiceChip(
-                      label: Text(t[0].toUpperCase() + t.substring(1)),
-                      selected: type == t,
-                      onSelected: (_) => setState(() => type = t),
-                    ),
-                  ),
-              ],
-            ),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final t in const [
+                'all',
+                'income',
+                'expense',
+                'transfer',
+                'lend',
+                'borrow',
+                'adjustment',
+              ])
+                ChoiceChip(
+                  label: Text(t[0].toUpperCase() + t.substring(1)),
+                  selected: type == t,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => setState(() => type = t),
+                ),
+            ],
           ),
           const SizedBox(height: 8),
           if (entries.isEmpty)
@@ -192,6 +212,11 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
             'Balance checks',
             style: Theme.of(context).textTheme.titleMedium,
           ),
+          if (snapshots.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('No balance checks recorded yet'),
+            ),
           for (final s in snapshots)
             ListTile(
               title: Text(

@@ -87,6 +87,7 @@ class _AddBorrowPageState extends State<AddBorrowPage> {
           AppAmountField(controller: _amountController, prominent: true),
           const SizedBox(height: 16),
           AccountSelector(
+            transactionDate: _selectedDate,
             value: _accountId,
             label: 'Receive Into',
             onChanged: (v) => setState(() => _accountId = v),

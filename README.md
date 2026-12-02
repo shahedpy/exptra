@@ -31,7 +31,7 @@ Download the Android APK from the [latest release](https://github.com/shahedpy/e
 ### Income & Expenses
 
 - Add, edit, and delete income and expense entries, optionally linked to an account.
-- Manage income sources and expense categories, including their order. Default choices are added on first launch.
+- Create your own income sources and expense categories from transaction forms. Edit and reorder them in **More → Manage lists**.
 
 ### Transfers
 
@@ -56,6 +56,7 @@ Download the Android APK from the [latest release](https://github.com/shahedpy/e
 ### Backup & Restore
 
 - Export a `.exptra` file and share it using your device's share sheet. Restore from a selected file after confirming replacement of current local data.
+- Use **More → Data → Clear all data** to start over on this device. The confirmation offers a backup shortcut, and clearing data restores the standard account types.
 - Current backup format **version 3** includes accounts, banks, transfers, balance snapshots, adjustments, repayments, and the original transaction data. Version 1 and 2 backups can still be restored.
 
 ## Screenshots

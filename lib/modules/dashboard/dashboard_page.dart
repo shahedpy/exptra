@@ -86,9 +86,8 @@ class _DashboardPageState extends State<DashboardPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              DashboardHeroCard(position: position),
-              const SizedBox(height: 20),
-              MonthlySummary(
+              DashboardHeroCard(
+                position: position,
                 month: month,
                 onIncome: () => _showActivity(DashboardTransactionTab.income),
                 onExpense: () => _showActivity(DashboardTransactionTab.expense),

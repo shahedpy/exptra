@@ -1,7 +1,6 @@
 import 'package:get/get.dart';
 import '../../../data/repositories/expense_category_repository.dart';
 import '../../../core/db/app_database.dart';
-import '../../../core/constants/app_constants.dart';
 
 class ExpenseCategoryController extends GetxController {
   late final ExpenseCategoryRepository repository;
@@ -18,27 +17,10 @@ class ExpenseCategoryController extends GetxController {
   Future<void> loadCategories() async {
     try {
       isLoading.value = true;
-      final loadedCategories = await repository.getAllCategories();
-
-      // If no categories exist, seed with defaults
-      if (loadedCategories.isEmpty) {
-        await seedDefaultCategories();
-      } else {
-        categories.value = loadedCategories;
-      }
+      categories.value = await repository.getAllCategories();
     } finally {
       isLoading.value = false;
     }
-  }
-
-  Future<void> seedDefaultCategories() async {
-    for (final cat in AppConstants.defaultCategories) {
-      await repository.insertCategory(
-        name: cat['name'] as String,
-        color: cat['color'] as int,
-      );
-    }
-    categories.value = await repository.getAllCategories();
   }
 
   Future<void> addCategory({required String name, required int color}) async {

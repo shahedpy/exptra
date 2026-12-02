@@ -6,7 +6,6 @@ import '../../core/routes/app_routes.dart';
 import '../../core/utils/helpers.dart';
 import '../../core/db/app_database.dart';
 import 'lend_borrow_controller.dart';
-import '../accounts/account_form_page.dart';
 import '../accounts/account_selector.dart';
 import '../../data/services/financial_calculator.dart';
 import '../../core/widgets/app_ui.dart';
@@ -143,16 +142,22 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
               final allEmpty = lends.isEmpty && borrows.isEmpty;
 
               if (allEmpty) {
-                return Padding(
+                final showBorrow = _selectedIndex == 2;
+                return ListView(
                   padding: const EdgeInsets.all(16),
-                  child: AppEmptyState(
-                    title: 'No lend or borrow records',
-                    message: widget.outstandingOnly
-                        ? 'No outstanding lend or borrow records.'
-                        : 'Add a lend or borrowing to track money to receive or pay.',
-                    actionLabel: 'Add Lend',
-                    onAction: () => Get.toNamed(AppRoutes.addLend),
-                  ),
+                  children: [
+                    AppEmptyState(
+                      title: widget.outstandingOnly
+                          ? 'No outstanding balances'
+                          : 'No lend or borrow records',
+                      message:
+                          'Record money you lend or borrow to track repayments.',
+                      actionLabel: showBorrow ? 'Add Borrow' : 'Add Lend',
+                      onAction: () => Get.toNamed(
+                        showBorrow ? AppRoutes.addBorrow : AppRoutes.addLend,
+                      ),
+                    ),
+                  ],
                 );
               }
 
@@ -285,7 +290,7 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                     children: [
                       Text(
                         personName,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall,
                       ),
@@ -297,7 +302,7 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                       ),
                       Text(
                         '${isLend ? 'From' : 'Into'} $accountName',
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
@@ -339,6 +344,10 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                       ),
                       if (outstanding > 0)
                         TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
                           onPressed: () => _showRepayment(
                             controller,
                             id: id,
@@ -350,16 +359,6 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                         ),
                     ],
                   ),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Entry options',
-                  icon: const Icon(Icons.more_vert, size: 20),
-                  style: IconButton.styleFrom(padding: EdgeInsets.zero),
-                  onSelected: (_) =>
-                      _confirmDelete(controller, id, type, personName),
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
-                  ],
                 ),
               ],
             ),
@@ -432,34 +431,14 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                   'Outstanding: ${CurrencyHelper.formatAmount(Money.bdt(outstanding))}',
                 ),
                 const SizedBox(height: 12),
-                Obx(() {
-                  if (accounts.activeAccounts.isNotEmpty) {
-                    return AccountSelector(
-                      value: accountId,
-                      label: type == LendBorrowController.typeLend
-                          ? 'Receive into account'
-                          : 'Pay from account',
-                      onChanged: (v) => setDialogState(() => accountId = v),
-                    );
-                  }
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'Add an active account to record this repayment.',
-                      ),
-                      TextButton.icon(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const AccountFormPage(),
-                          ),
-                        ),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add Account'),
-                      ),
-                    ],
-                  );
-                }),
+                AccountSelector(
+                  value: accountId,
+                  label: type == LendBorrowController.typeLend
+                      ? 'Receive into account'
+                      : 'Pay from account',
+                  transactionDate: date,
+                  onChanged: (v) => setDialogState(() => accountId = v),
+                ),
                 const SizedBox(height: 12),
                 TextFormField(
                   initialValue: amountText,

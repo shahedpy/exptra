@@ -21,7 +21,6 @@ class DashboardEntry {
 class DashboardController extends GetxController {
   final selectedTransactionTab = DashboardTransactionTab.all.obs;
   final monthOnly = false.obs;
-  final showAll = false.obs;
 
   FinancialCalculator? get calculator =>
       Get.find<AccountController>().calculator.value;
@@ -102,6 +101,5 @@ class DashboardController extends GetxController {
   void selectTab(DashboardTransactionTab tab, {bool currentMonthOnly = false}) {
     selectedTransactionTab.value = tab;
     monthOnly.value = currentMonthOnly;
-    showAll.value = false;
   }
 }

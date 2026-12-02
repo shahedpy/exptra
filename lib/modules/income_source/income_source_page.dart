@@ -90,6 +90,7 @@ class _IncomeSourcePageState extends State<IncomeSourcePage> {
     required bool isEdit,
     IncomeSource? source,
   }) {
+    final colors = {...ColorHelper.swatches, _selectedColor};
     showDialog(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -112,12 +113,12 @@ class _IncomeSourcePageState extends State<IncomeSourcePage> {
                   ),
                 ),
                 const SizedBox(height: AppConstants.defaultPadding),
-                const Text('Select Color:'),
+                const Text('Color'),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: ColorHelper.getCategoryColors().map((color) {
+                  children: colors.map((color) {
                     final isSelected =
                         _selectedColor.toARGB32() == color.toARGB32();
                     return GestureDetector(
@@ -151,7 +152,7 @@ class _IncomeSourcePageState extends State<IncomeSourcePage> {
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel'),
             ),
-            ElevatedButton(
+            FilledButton(
               onPressed: () {
                 final name = _nameController.text.trim();
                 if (name.isEmpty) {

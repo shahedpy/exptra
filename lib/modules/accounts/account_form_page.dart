@@ -7,11 +7,12 @@ import '../../core/routes/app_routes.dart';
 import '../../core/widgets/app_ui.dart';
 import 'account_controller.dart';
 import '../account_type/account_type_controller.dart';
-import '../account_type/account_type_form_page.dart';
+import '../settings/manage_lists_page.dart';
 
 class AccountFormPage extends StatefulWidget {
   final Account? account;
-  const AccountFormPage({super.key, this.account});
+  final DateTime? transactionDate;
+  const AccountFormPage({super.key, this.account, this.transactionDate});
   @override
   State<AccountFormPage> createState() => _AccountFormPageState();
 }
@@ -23,20 +24,31 @@ class _AccountFormPageState extends State<AccountFormPage> {
   final note = TextEditingController();
   String? selectedTypeId;
   String? selectedBank;
-  DateTime date = DateUtils.dateOnly(DateTime.now());
+  late DateTime date;
   bool include = true, archived = false, saving = false;
+
+  String? get _effectiveTypeId {
+    final types = Get.find<AccountTypeController>().types;
+    final banks = Get.find<BankController>().banks;
+    final defaultType = widget.transactionDate != null && banks.isEmpty
+        ? types.where((type) => !type.requiresInstitution).firstOrNull
+        : null;
+    return selectedTypeId ?? defaultType?.id ?? types.firstOrNull?.id;
+  }
 
   @override
   void initState() {
     super.initState();
     final a = widget.account;
+    date =
+        a?.openingBalanceDate ??
+        DateUtils.dateOnly(widget.transactionDate ?? DateTime.now());
     if (a != null) {
       selectedBank = a.institutionName.isEmpty ? null : a.institutionName;
       name.text = a.name;
       opening.text = a.openingBalance.toStringAsFixed(2);
       note.text = a.note ?? '';
       selectedTypeId = a.accountTypeId;
-      date = a.openingBalanceDate;
       include = a.includeInNetWorth;
       archived = a.isArchived;
     }
@@ -53,8 +65,7 @@ class _AccountFormPageState extends State<AccountFormPage> {
   Future<void> save() async {
     if (!key.currentState!.validate() || saving) return;
     final typeController = Get.find<AccountTypeController>();
-    final effectiveTypeId =
-        selectedTypeId ?? typeController.types.firstOrNull?.id;
+    final effectiveTypeId = _effectiveTypeId;
     final selectedType = typeController.types
         .where((t) => t.id == effectiveTypeId)
         .firstOrNull;
@@ -67,7 +78,7 @@ class _AccountFormPageState extends State<AccountFormPage> {
     setState(() => saving = true);
     try {
       final controller = Get.find<AccountController>();
-      await controller.repository.saveAccount(
+      final accountId = await controller.repository.saveAccount(
         id: widget.account?.id,
         institutionName: selectedBank ?? '',
         name: name.text.trim(),
@@ -82,7 +93,7 @@ class _AccountFormPageState extends State<AccountFormPage> {
         isArchived: archived,
       );
       await controller.reload();
-      if (mounted) Navigator.pop(context);
+      if (mounted) Navigator.pop(context, accountId);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -119,7 +130,7 @@ class _AccountFormPageState extends State<AccountFormPage> {
           Obx(() {
             final bankController = Get.find<BankController>();
             final types = Get.find<AccountTypeController>().types;
-            final effectiveTypeId = selectedTypeId ?? types.firstOrNull?.id;
+            final effectiveTypeId = _effectiveTypeId;
             final selectedType = types
                 .where((t) => t.id == effectiveTypeId)
                 .firstOrNull;
@@ -169,7 +180,7 @@ class _AccountFormPageState extends State<AccountFormPage> {
           const SizedBox(height: 8),
           Obx(() {
             final types = Get.find<AccountTypeController>().types;
-            final effectiveTypeId = selectedTypeId ?? types.firstOrNull?.id;
+            final effectiveTypeId = _effectiveTypeId;
             return DropdownButtonFormField<String>(
               key: ValueKey(effectiveTypeId),
               initialValue: effectiveTypeId,
@@ -192,7 +203,10 @@ class _AccountFormPageState extends State<AccountFormPage> {
             child: TextButton.icon(
               onPressed: () async {
                 final createdId = await Get.to<String>(
-                  () => const AccountTypeFormPage(),
+                  () => const ManageListsPage(
+                    initialTab: ManageListsTab.accountTypes,
+                    selectCreatedAccountType: true,
+                  ),
                 );
                 if (mounted && createdId != null) {
                   setState(() => selectedTypeId = createdId);

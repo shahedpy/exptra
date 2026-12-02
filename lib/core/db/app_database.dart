@@ -49,6 +49,33 @@ class AppDatabase extends _$AppDatabase {
   @override
   int get schemaVersion => 4;
 
+  Future<void> clearAllData() => transaction(() async {
+    await deleteAllRows();
+    await _seedAccountTypes();
+  });
+
+  Future<void> deleteAllRows() => batch((batch) {
+    // Delete dependent records first to respect foreign keys.
+    for (final table in <TableInfo<Table, DataClass>>[
+      borrowRepayments,
+      lendRepayments,
+      balanceAdjustments,
+      accountBalanceSnapshots,
+      accountTransfers,
+      borrows,
+      lends,
+      incomes,
+      expenses,
+      incomeSources,
+      expenseCategories,
+      accounts,
+      accountTypes,
+      banks,
+    ]) {
+      batch.deleteAll(table);
+    }
+  });
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {

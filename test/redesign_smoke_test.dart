@@ -1,16 +1,50 @@
 import 'package:drift/native.dart';
 import 'package:exptra/core/db/app_database.dart';
 import 'package:exptra/core/routes/app_routes.dart';
+import 'package:exptra/core/utils/helpers.dart';
 import 'package:exptra/main.dart';
 import 'package:exptra/modules/accounts/account_form_page.dart';
+import 'package:exptra/modules/accounts/account_controller.dart';
+import 'package:exptra/modules/accounts/financial_history_page.dart';
 import 'package:exptra/modules/accounts/transfer_page.dart';
 import 'package:exptra/modules/account_type/account_type_controller.dart';
 import 'package:exptra/modules/reports/report_page.dart';
 import 'package:exptra/modules/lend_borrow/lend_borrow_controller.dart';
+import 'package:exptra/modules/settings/more_page.dart';
 import 'package:exptra/data/repositories/accounting_repository.dart';
+import 'package:exptra/data/repositories/expense_category_repository.dart';
+import 'package:exptra/data/repositories/income_repository.dart';
+import 'package:exptra/data/repositories/income_source_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+
+Future<void> _createSampleCategories(AppDatabase db) async {
+  final repository = ExpenseCategoryRepository(db);
+  await repository.insertCategory(name: 'Food', color: 0xFFFF6B6B);
+  await repository.insertCategory(name: 'Transport', color: 0xFF4ECDC4);
+}
+
+Future<void> _saveAccountForm(WidgetTester tester) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pumpAndSettle();
+  final button = find
+      .widgetWithText(FilledButton, 'Save Account')
+      .hitTestable();
+  await tester.scrollUntilVisible(
+    button,
+    120,
+    scrollable: find
+        .descendant(
+          of: find.byType(AccountFormPage),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
 
 void main() {
   late AppDatabase db;
@@ -43,13 +77,7 @@ void main() {
       expect(tester.takeException(), isNull, reason: '$tab overflowed');
     }
 
-    for (final label in [
-      'Reports',
-      'Expense Categories',
-      'Income Sources',
-      'Banks',
-      'Account Types',
-    ]) {
+    for (final label in ['Reports', 'Manage lists']) {
       await tester.tap(find.text(label).first);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: '$label did not render');
@@ -70,28 +98,270 @@ void main() {
     }
   });
 
-  testWidgets('new dropdown values are available after returning to forms', (
+  testWidgets('clear all data asks for confirmation and refreshes the app', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final accounting = AccountingRepository(db);
+    final now = DateTime.now();
+    final walletId = await accounting.saveAccount(
+      institutionName: '',
+      name: 'My Wallet',
+      type: 'Cash',
+      openingBalance: 1000,
+      openingBalanceDate: DateUtils.dateOnly(now),
+    );
+    await accounting.recordSnapshot(
+      accountId: walletId,
+      date: now,
+      actual: 1000,
+    );
+    await IncomeRepository(db).insertIncome(
+      amount: 100,
+      accountId: walletId,
+      date: now,
+      source: 'Salary',
+    );
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    final accounts = Get.find<AccountController>();
+    await accounts.loadSnapshots(walletId);
+    expect(accounts.snapshots, isNotEmpty);
+
+    await tester.tap(find.text('More').last);
+    await tester.pumpAndSettle();
+    final clear = find.text('Clear all data');
+    await tester.scrollUntilVisible(
+      clear.hitTestable(),
+      120,
+      scrollable: find.descendant(
+        of: find.byType(MorePage),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    expect(find.text('Clear all data?'), findsOneWidget);
+    expect(find.text('Back up first'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(await accounting.accounts(), hasLength(1));
+
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Clear data'));
+    await tester.pumpAndSettle();
+    expect(find.text('Data cleared'), findsOneWidget);
+    expect(await accounting.accounts(), isEmpty);
+    expect(accounts.accounts, isEmpty);
+    expect(accounts.snapshots, isEmpty);
+    expect(accounts.latestSnapshots, isEmpty);
+    expect((await db.select(db.incomes).get()), isEmpty);
+    expect(tester.takeException(), isNull);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dashboard').last);
+    await tester.pumpAndSettle();
+    expect(find.text('No transactions yet'), findsOneWidget);
+  });
+
+  testWidgets('Manage lists switches tabs and preserves each search', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 750);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await _createSampleCategories(db);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('More').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Expense Categories'), findsNothing);
+    await tester.tap(find.text('Manage lists'));
+    await tester.pumpAndSettle();
+
+    final tabs = find.byType(TabBar);
+    expect(tester.widget<TabBar>(tabs).isScrollable, isTrue);
+    final search = find.byType(TextField);
+    await tester.enterText(search, 'food');
+    await tester.pumpAndSettle();
+    expect(find.text('Food'), findsOneWidget);
+    expect(find.text('Transport'), findsNothing);
+
+    for (final (label, action) in [
+      ('Income Sources', 'Add Income Source'),
+      ('Banks', 'Add Bank'),
+      ('Account Types', 'Add Account Type'),
+      ('Expense Categories', 'Add Category'),
+    ]) {
+      final tab = find.descendant(of: tabs, matching: find.text(label));
+      await tester.ensureVisible(tab);
+      await tester.pumpAndSettle();
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FloatingActionButton, action), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+
+    expect(tester.widget<TextField>(search).controller!.text, 'food');
+    expect(find.text('Transport'), findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await tester.drag(find.byType(TabBarView), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(
+      find.widgetWithText(FloatingActionButton, 'Add Income Source'),
+      findsOneWidget,
+    );
+    expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+  });
+
+  testWidgets('report totals follow the selected month and grouping', (
+    tester,
+  ) async {
+    final repo = IncomeRepository(db);
+    final now = DateTime.now();
+    await repo.insertIncome(amount: 100, date: DateTime(now.year, now.month));
+    await repo.insertIncome(
+      amount: 250,
+      date: DateTime(now.year, now.month - 1),
+    );
+    await repo.insertIncome(
+      amount: 25,
+      date: DateTime(now.year, now.month - 1),
+    );
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    Get.to(() => const ReportPage());
+    await tester.pumpAndSettle();
+
+    final summary = find.ancestor(
+      of: find.text('Total'),
+      matching: find.byType(Card),
+    );
+    void expectSummary(double amount, int count) {
+      expect(
+        find.descendant(
+          of: summary,
+          matching: find.text(CurrencyHelper.formatAmount(amount)),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: summary, matching: find.text(count.toString())),
+        findsOneWidget,
+      );
+    }
+
+    expectSummary(100, 1);
+    await tester.tap(find.byTooltip('Previous month'));
+    await tester.pumpAndSettle();
+    expectSummary(275, 2);
+
+    await tester.tap(find.text('By source'));
+    await tester.pumpAndSettle();
+    expectSummary(275, 2);
+
+    await tester.tap(find.byTooltip('Previous month'));
+    await tester.pumpAndSettle();
+    expectSummary(0, 0);
+    expect(find.text('No transactions'), findsOneWidget);
+
+    await tester.tap(find.text('Monthly'));
+    await tester.pumpAndSettle();
+    expectSummary(375, 3);
+    expect(find.text('All months'), findsOneWidget);
+  });
+
+  testWidgets('financial history filters reflow with larger text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    Get.to(() => const FinancialHistoryPage());
+    await tester.pumpAndSettle();
+
+    final dropdowns = find.byType(DropdownButtonFormField<String>);
+    expect(
+      tester.getTopLeft(dropdowns.at(0)).dy,
+      tester.getTopLeft(dropdowns.at(1)).dy,
+    );
+    expect(
+      tester.getTopLeft(dropdowns.at(2)).dy -
+          tester.getBottomLeft(dropdowns.at(0)).dy,
+      greaterThanOrEqualTo(12),
+    );
+    expect(find.widgetWithText(OutlinedButton, 'Date range'), findsOneWidget);
+
+    tester.view.physicalSize = const Size(320, 750);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(dropdowns.at(1)).dy -
+          tester.getBottomLeft(dropdowns.at(0)).dy,
+      greaterThanOrEqualTo(12),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('forms can add their first category or source from empty lists', (
     tester,
   ) async {
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
+    expect(await db.select(db.expenseCategories).get(), isEmpty);
+    expect(await db.select(db.incomeSources).get(), isEmpty);
 
-    for (final (formRoute, manageLabel, addButton, newName) in [
-      (
-        AppRoutes.addIncome,
-        'Add income source',
-        find.widgetWithText(FloatingActionButton, 'Add Income Source'),
-        'Project Bonus',
-      ),
-      (
-        AppRoutes.addExpense,
-        'Add expense category',
-        find.text('Add Category'),
-        'Home Repairs',
-      ),
-    ]) {
+    for (final (
+          formRoute,
+          emptyLabel,
+          manageLabel,
+          addButton,
+          newName,
+          saveLabel,
+        )
+        in [
+          (
+            AppRoutes.addIncome,
+            'No income sources yet',
+            'Add income source',
+            find.widgetWithText(FloatingActionButton, 'Add Income Source'),
+            'Project Bonus',
+            'Save Income',
+          ),
+          (
+            AppRoutes.addExpense,
+            'No categories yet',
+            'Add expense category',
+            find.text('Add Category'),
+            'Home Repairs',
+            'Save Expense',
+          ),
+        ]) {
       Get.toNamed(formRoute);
       await tester.pumpAndSettle();
+      expect(find.text(emptyLabel), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, '25');
       await tester.tap(find.text(manageLabel));
       await tester.pumpAndSettle();
       await tester.tap(addButton);
@@ -107,14 +377,22 @@ void main() {
       await tester.pumpAndSettle();
       Get.back();
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+      expect(find.text(newName), findsOneWidget);
+      expect(find.text('25'), findsOneWidget);
+      final save = find.text(saveLabel);
+      await tester.ensureVisible(save);
       await tester.pumpAndSettle();
-      expect(find.text(newName), findsWidgets);
-      Get.back();
+      await tester.tap(save);
       await tester.pumpAndSettle();
-      Get.back();
+      await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
     }
+    final expense = (await db.select(db.expenses).get()).single;
+    final category = (await db.select(db.expenseCategories).get()).single;
+    expect(expense.categoryId, category.id);
+    final income = (await db.select(db.incomes).get()).single;
+    final source = (await db.select(db.incomeSources).get()).single;
+    expect(income.sourceId, source.id);
 
     Get.to(() => const AccountFormPage());
     await tester.pumpAndSettle();
@@ -136,6 +414,120 @@ void main() {
     await tester.tap(find.byType(DropdownButtonFormField<String>).first);
     await tester.pumpAndSettle();
     expect(find.text('Test Bank'), findsWidgets);
+  });
+
+  testWidgets('add expense creates and selects the first account', (
+    tester,
+  ) async {
+    await ExpenseCategoryRepository(
+      db,
+    ).insertCategory(name: 'Bills', color: 0xFF98D8C8);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    Get.toNamed(AppRoutes.addExpense);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, '417');
+    await tester.ensureVisible(find.byType(TextFormField).last);
+    await tester.enterText(find.byType(TextFormField).last, 'Expense draft');
+
+    await tester.ensureVisible(find.text('Add Account'));
+    await tester.tap(find.text('Add Account'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountFormPage), findsOneWidget);
+    expect(find.text('Cash'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, 'My Wallet');
+    await _saveAccountForm(tester);
+
+    expect(find.text('Add Expense'), findsOneWidget);
+    expect(find.text('My Wallet'), findsOneWidget);
+    expect(find.text('417'), findsOneWidget);
+    expect(find.text('Expense draft'), findsOneWidget);
+    await tester.ensureVisible(find.text('Save Expense'));
+    await tester.tap(find.text('Save Expense'));
+    await tester.pumpAndSettle();
+
+    final account = (await db.select(db.accounts).get()).single;
+    final expense = (await db.select(db.expenses).get()).single;
+    expect(expense.accountId, account.id);
+    expect(expense.amount, 417);
+    expect(expense.note, 'Expense draft');
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('edit income adds an account from the searchable picker', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    final accounting = AccountingRepository(db);
+    final date = DateUtils.dateOnly(
+      DateTime.now().subtract(const Duration(days: 10)),
+    );
+    await accounting.saveAccount(
+      institutionName: '',
+      name: 'Existing Wallet',
+      type: 'Cash',
+      openingBalance: 0,
+      openingBalanceDate: date,
+    );
+    final sources = IncomeSourceRepository(db);
+    await sources.insertIncomeSource(name: 'Salary', color: 0xFF4CAF50);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    final source = (await sources.getAllIncomeSources()).single;
+    await IncomeRepository(db).insertIncome(
+      amount: 55000,
+      sourceId: source.id,
+      source: source.name,
+      note: 'Income draft',
+      date: date,
+    );
+    final income = (await db.select(db.incomes).get()).single;
+    Get.toNamed(AppRoutes.addIncome, arguments: income);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Select account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Existing Wallet'), findsOneWidget);
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(TextField),
+      ),
+      'missing',
+    );
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(find.text('No matching accounts'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Add Account'));
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountFormPage), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, 'Salary Wallet');
+    await _saveAccountForm(tester);
+
+    expect(find.text('Edit Income'), findsOneWidget);
+    expect(find.text('Salary Wallet'), findsOneWidget);
+    expect(find.text('55000.0'), findsOneWidget);
+    expect(find.text('Income draft'), findsOneWidget);
+    await tester.ensureVisible(find.text('Update Income'));
+    await tester.tap(find.text('Update Income'));
+    await tester.pumpAndSettle();
+
+    final updated = (await db.select(db.incomes).get()).single;
+    final calc = await accounting.calculator();
+    final account = calc.accounts.singleWhere((a) => a.name == 'Salary Wallet');
+    expect(updated.accountId, account.id);
+    expect(updated.incomeDate, date);
+    expect(account.openingBalanceDate, date);
+    expect(calc.balanceOf(account), 5500000);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('Banks uses a floating add button and row gestures', (
@@ -204,6 +596,7 @@ void main() {
   testWidgets('expense category row gestures preserve color and reordering', (
     tester,
   ) async {
+    await _createSampleCategories(db);
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
     Get.toNamed(AppRoutes.expenseCategories);
@@ -240,7 +633,7 @@ void main() {
       find.descendant(of: dialog, matching: find.byType(TextField)),
       'Groceries',
     );
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Update'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Update'));
     await tester.pumpAndSettle();
 
     final groceries = find.widgetWithText(ListTile, 'Groceries');
@@ -253,6 +646,14 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(groceries, findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(transport);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('No expense categories yet'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
   });
@@ -338,6 +739,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add account type'));
     await tester.pumpAndSettle();
+    expect(find.text('Manage lists'), findsOneWidget);
+    await tester.tap(
+      find.widgetWithText(FloatingActionButton, 'Add Account Type'),
+    );
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'Provident Fund');
     await tester.tap(find.byType(DropdownButtonFormField<String>).first);
     await tester.pumpAndSettle();
@@ -414,23 +820,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Receive repayment'), findsOneWidget);
     expect(find.text('300'), findsOneWidget);
-    await tester.tap(find.text('Select account'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Test Wallet'));
-    await tester.pumpAndSettle();
+    expect(find.text('Test Wallet'), findsOneWidget);
     await tester.tap(record);
     await tester.pumpAndSettle();
     final calc = await AccountingRepository(db).calculator();
     expect(calc.balanceOf(calc.accounts.single), 30000);
 
-    await tester.tap(find.byTooltip('Entry options'));
+    final entry = find.text('Jabed');
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
+    await tester.longPress(entry);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
+    expect(find.text('Delete entry?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(entry, findsOneWidget);
+
+    await tester.longPress(entry);
     await tester.pumpAndSettle();
     expect(find.text('Delete entry?'), findsOneWidget);
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
-    expect(find.text('Jabed'), findsNothing);
+    expect(entry, findsNothing);
     expect((await db.select(db.lends).get()).single.isDeleted, isTrue);
   });
 

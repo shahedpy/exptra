@@ -52,9 +52,6 @@ class ReportController extends GetxController {
   final borrowPersonWiseReports = <ReportSummaryItem>[].obs;
   final borrowDailyWiseReports = <ReportSummaryItem>[].obs;
 
-  final totalAmount = 0.0.obs;
-  final totalTransactions = 0.obs;
-
   @override
   void onInit() {
     expenseController = Get.find<ExpenseController>();
@@ -84,12 +81,10 @@ class ReportController extends GetxController {
 
   void changeType(ReportType type) {
     selectedType.value = type;
-    _refreshSummary();
   }
 
   void changeDataType(ReportDataType dataType) {
     selectedDataType.value = dataType;
-    _refreshSummary();
   }
 
   void previousMonth() {
@@ -134,30 +129,6 @@ class ReportController extends GetxController {
     }
   }
 
-  String get reportTitle {
-    final prefix = switch (selectedDataType.value) {
-      ReportDataType.expense => 'Expense',
-      ReportDataType.income => 'Income',
-      ReportDataType.lend => 'Lend',
-      ReportDataType.borrow => 'Borrow',
-    };
-
-    switch (selectedType.value) {
-      case ReportType.monthWise:
-        return '$prefix month wise report';
-      case ReportType.categoryWise:
-        if (selectedDataType.value == ReportDataType.expense) {
-          return '$prefix category wise report';
-        }
-        if (selectedDataType.value == ReportDataType.income) {
-          return '$prefix source wise report';
-        }
-        return '$prefix person wise report';
-      case ReportType.dailyWise:
-        return '$prefix daily report';
-    }
-  }
-
   void _generateReports() {
     final expenses = expenseController.expenses;
     final incomes = incomeController.incomes;
@@ -179,36 +150,6 @@ class ReportController extends GetxController {
     borrowMonthWiseReports.value = _buildBorrowMonthWise(borrows);
     borrowPersonWiseReports.value = _buildBorrowPersonWise(borrows);
     borrowDailyWiseReports.value = _buildBorrowDailyWise(borrows);
-
-    _refreshSummary();
-  }
-
-  void _refreshSummary() {
-    switch (selectedDataType.value) {
-      case ReportDataType.expense:
-        final expenses = expenseController.expenses;
-        totalAmount.value = expenses.fold(
-          0.0,
-          (sum, item) => sum + item.amount,
-        );
-        totalTransactions.value = expenses.length;
-        return;
-      case ReportDataType.income:
-        final incomes = incomeController.incomes;
-        totalAmount.value = incomes.fold(0.0, (sum, item) => sum + item.amount);
-        totalTransactions.value = incomes.length;
-        return;
-      case ReportDataType.lend:
-        final lends = lendBorrowController.lends;
-        totalAmount.value = lends.fold(0.0, (sum, item) => sum + item.amount);
-        totalTransactions.value = lends.length;
-        return;
-      case ReportDataType.borrow:
-        final borrows = lendBorrowController.borrows;
-        totalAmount.value = borrows.fold(0.0, (sum, item) => sum + item.amount);
-        totalTransactions.value = borrows.length;
-        return;
-    }
   }
 
   List<ReportSummaryItem> _buildExpenseMonthWise(List<Expense> expenses) {

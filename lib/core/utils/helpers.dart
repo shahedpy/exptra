@@ -93,6 +93,16 @@ class CurrencyHelper {
 }
 
 class ColorHelper {
+  static const swatches = [
+    Color(0xFFFF6B6B),
+    Color(0xFF4ECDC4),
+    Color(0xFF45B7D1),
+    Color(0xFFFFA07A),
+    Color(0xFF98D8C8),
+    Color(0xFFF7DC6F),
+    Color(0xFFBB86FC),
+  ];
+
   static Color getColorFromInt(int? colorInt) {
     if (colorInt == null) {
       return Colors.grey;
@@ -102,12 +112,6 @@ class ColorHelper {
 
   static int getColorAsInt(Color color) {
     return color.toARGB32();
-  }
-
-  static List<Color> getCategoryColors() {
-    return AppConstants.defaultCategories
-        .map((cat) => Color(cat['color'] as int))
-        .toList();
   }
 
   static Color getContrastColor(Color color) {

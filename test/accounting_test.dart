@@ -5,6 +5,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:exptra/core/db/app_database.dart';
 import 'package:exptra/core/db/database_backup_service.dart';
+import 'package:exptra/data/models/account_type_defaults.dart';
+import 'package:exptra/data/repositories/account_type_repository.dart';
 import 'package:exptra/data/repositories/accounting_repository.dart';
 import 'package:exptra/data/repositories/income_repository.dart';
 import 'package:exptra/data/repositories/expense_repository.dart';
@@ -211,6 +213,117 @@ void main() {
   });
 
   test(
+    'clearing data is atomic and restores the standard account types',
+    () async {
+      await db.customStatement('PRAGMA foreign_keys = ON');
+      final cash = await account('Wallet', 10000);
+      final savings = await account('Savings', 5000);
+      final types = AccountTypeRepository(db);
+      await types.create(
+        name: 'Custom type',
+        classification: AccountTypeClass.other,
+        requiresInstitution: false,
+      );
+      await types.update(
+        id: 'system-savings',
+        name: 'Renamed savings',
+        classification: AccountTypeClass.liquid,
+        requiresInstitution: true,
+      );
+      await db
+          .into(db.banks)
+          .insert(BanksCompanion.insert(id: 'bank', name: 'Test Bank'));
+      await db
+          .into(db.expenseCategories)
+          .insert(
+            ExpenseCategoriesCompanion.insert(id: 'category', name: 'Rent'),
+          );
+      await db
+          .into(db.incomeSources)
+          .insert(IncomeSourcesCompanion.insert(id: 'source', name: 'Salary'));
+      await IncomeRepository(db).insertIncome(
+        amount: 500,
+        accountId: cash.id,
+        date: day2,
+        sourceId: 'source',
+      );
+      await ExpenseRepository(db).insertExpense(
+        categoryId: 'category',
+        amount: 100,
+        accountId: cash.id,
+        date: day2,
+      );
+      await accounting.transfer(
+        fromId: cash.id,
+        toId: savings.id,
+        amount: 200,
+        date: day2,
+      );
+      final lendRepository = LendRepository(db);
+      await lendRepository.insertLend(
+        personName: 'Lend contact',
+        amount: 300,
+        accountId: cash.id,
+        date: day2,
+      );
+      await accounting.repayLend(
+        lendId: (await lendRepository.getAllLends()).single.id,
+        accountId: cash.id,
+        amount: 100,
+        date: day2,
+      );
+      final borrowRepository = BorrowRepository(db);
+      await borrowRepository.insertBorrow(
+        personName: 'Borrow contact',
+        amount: 400,
+        accountId: cash.id,
+        date: day2,
+      );
+      await accounting.repayBorrow(
+        borrowId: (await borrowRepository.getAllBorrows()).single.id,
+        accountId: cash.id,
+        amount: 100,
+        date: day2,
+      );
+      final snapshot = await accounting.recordSnapshot(
+        accountId: cash.id,
+        date: day2,
+        actual: 12000,
+      );
+      await accounting.adjustSnapshot(snapshot);
+
+      final before = {
+        for (final table in db.allTables) table: await db.select(table).get(),
+      };
+      expect(before.values, everyElement(isNotEmpty));
+      await db.customStatement('''
+      CREATE TRIGGER block_clear BEFORE DELETE ON banks
+      BEGIN SELECT RAISE(ABORT, 'Cannot delete bank'); END
+    ''');
+      await expectLater(db.clearAllData(), throwsException);
+      for (final entry in before.entries) {
+        expect(await db.select(entry.key).get(), unorderedEquals(entry.value));
+      }
+
+      await db.customStatement('DROP TRIGGER block_clear');
+      await db.clearAllData();
+      for (final table in before.keys.where(
+        (table) => table != db.accountTypes,
+      )) {
+        expect(
+          await db.select(table).get(),
+          isEmpty,
+          reason: table.actualTableName,
+        );
+      }
+      expect(
+        (await types.all()).map((type) => type.name),
+        orderedEquals(defaultAccountTypes.map((type) => type.name)),
+      );
+    },
+  );
+
+  test(
     'current backup restores accounts and transfer; v1 stays unassigned',
     () async {
       final a = await account('A', 10000);
@@ -231,6 +344,9 @@ void main() {
         final payload =
             jsonDecode(await file.readAsString()) as Map<String, dynamic>;
         expect(payload['version'], 4);
+        await db.clearAllData();
+        expect(await accounting.accounts(), isEmpty);
+        expect(await file.exists(), isTrue);
         await service.restoreBackupFromPath(
           backupPath: file.path,
           database: db,
