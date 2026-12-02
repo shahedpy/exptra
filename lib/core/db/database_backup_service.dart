@@ -8,11 +8,46 @@ import 'package:path_provider/path_provider.dart';
 import 'app_database.dart';
 import '../../data/repositories/account_type_repository.dart';
 
+class BackupPreview {
+  final int version;
+  final DateTime? exportedAt;
+  final Map<String, List<Map<String, dynamic>>> _tables;
+
+  BackupPreview._(this.version, this.exportedAt, this._tables);
+
+  int _activeCount(String table) =>
+      _tables[table]!.where((row) => row['isDeleted'] != true).length;
+
+  int get accountCount => _activeCount('accounts');
+  int get transactionCount => [
+    'expenses',
+    'incomes',
+    'lends',
+    'borrows',
+    'transfers',
+    'lendRepayments',
+    'borrowRepayments',
+    'adjustments',
+  ].fold(0, (sum, table) => sum + _activeCount(table));
+}
+
 class DatabaseBackupService {
   Future<File> createBackupFile(
     AppDatabase database, {
     String? outputPath,
   }) async {
+    final tempDir = outputPath == null ? await getTemporaryDirectory() : null;
+    final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-');
+    final backupPath =
+        outputPath ?? p.join(tempDir!.path, 'exptra-backup-$timestamp.exptra');
+
+    final backupPayload = await database.transaction(() => _export(database));
+    final backupFile = File(backupPath);
+    await backupFile.writeAsString(jsonEncode(backupPayload));
+    return backupFile;
+  }
+
+  Future<Map<String, dynamic>> _export(AppDatabase database) async {
     final categories = await database.select(database.expenseCategories).get();
     final incomeSources = await database.select(database.incomeSources).get();
     final expenses = await database.select(database.expenses).get();
@@ -34,12 +69,7 @@ class DatabaseBackupService {
         .select(database.borrowRepayments)
         .get();
 
-    final tempDir = outputPath == null ? await getTemporaryDirectory() : null;
-    final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-');
-    final backupPath =
-        outputPath ?? p.join(tempDir!.path, 'exptra-backup-$timestamp.exptra');
-
-    final backupPayload = {
+    return {
       'version': 4,
       'exportedAt': DateTime.now().toIso8601String(),
       'banks': banks
@@ -141,74 +171,77 @@ class DatabaseBackupService {
           )
           .toList(),
     };
-
-    final backupFile = File(backupPath);
-    await backupFile.writeAsString(jsonEncode(backupPayload));
-    return backupFile;
   }
 
   Future<void> restoreBackupFromPath({
     required String backupPath,
     required AppDatabase database,
   }) async {
-    final backupFile = File(backupPath);
+    final preview = await readBackup(backupPath);
+    await restoreBackup(preview, database);
+  }
 
-    if (!await backupFile.exists()) {
-      throw Exception('Selected backup file does not exist.');
-    }
-
-    final rawContent = await backupFile.readAsString();
-    final decoded = jsonDecode(rawContent);
-
+  Future<BackupPreview> readBackup(String path) async {
+    final decoded = jsonDecode(await File(path).readAsString());
     if (decoded is! Map<String, dynamic>) {
-      throw Exception('Invalid backup format.');
+      throw const FormatException('Choose an EXPTRA backup file.');
     }
-
-    final version = decoded['version'];
-    if (version != null &&
-        version != 1 &&
-        version != 2 &&
-        version != 3 &&
-        version != 4) {
-      throw Exception('Unsupported backup version.');
+    final version = decoded['version'] ?? 1;
+    if (version is! int || version < 1 || version > 4) {
+      throw const FormatException('Unsupported backup version.');
     }
-    final categoriesRaw = decoded['categories'];
-    final incomeSourcesRaw = decoded['incomeSources'];
-    final expensesRaw = decoded['expenses'];
-    final incomesRaw = decoded['incomes'];
-    final lendsRaw = decoded['lends'];
-    final borrowsRaw = decoded['borrows'];
-
-    if (categoriesRaw is! List || expensesRaw is! List) {
-      throw Exception('Backup data is missing categories or expenses.');
+    // Early v1 exports only contained categories and expenses.
+    const requiredSince = {
+      'categories': 1,
+      'expenses': 1,
+      'incomeSources': 2,
+      'incomes': 2,
+      'lends': 2,
+      'borrows': 2,
+      'accounts': 2,
+      'transfers': 2,
+      'snapshots': 2,
+      'adjustments': 2,
+      'lendRepayments': 2,
+      'borrowRepayments': 2,
+      'banks': 3,
+      'accountTypes': 4,
+    };
+    final tables = <String, List<Map<String, dynamic>>>{};
+    for (final entry in requiredSince.entries) {
+      final key = entry.key;
+      if (!decoded.containsKey(key) && version < entry.value) {
+        tables[key] = [];
+        continue;
+      }
+      final rows = decoded[key];
+      if (rows is! List || rows.any((row) => row is! Map<String, dynamic>)) {
+        throw FormatException('Missing or invalid backup records for $key.');
+      }
+      tables[key] = rows.cast<Map<String, dynamic>>();
     }
+    final timestamp = decoded['exportedAt'];
+    return BackupPreview._(
+      version,
+      timestamp is String ? DateTime.tryParse(timestamp)?.toLocal() : null,
+      tables,
+    );
+  }
 
-    final parsedIncomes = incomesRaw is List ? incomesRaw : const [];
-    final parsedIncomeSources = incomeSourcesRaw is List
-        ? incomeSourcesRaw
-        : const [];
-    final parsedLends = lendsRaw is List ? lendsRaw : const [];
-    final parsedBorrows = borrowsRaw is List ? borrowsRaw : const [];
-
+  Future<void> restoreBackup(BackupPreview backup, AppDatabase database) async {
+    final tables = backup._tables;
     await database.transaction(() async {
       await database.deleteAllRows();
 
-      final typesRaw = decoded['accountTypes'];
-      if (typesRaw is List) {
-        for (final item in typesRaw) {
-          if (item is! Map) continue;
-          final data = Map<String, dynamic>.from(item);
-          await database
-              .into(database.accountTypes)
-              .insert(AccountType.fromJson(data).toCompanion(true));
-        }
+      for (final item in tables['accountTypes']!) {
+        await database
+            .into(database.accountTypes)
+            .insert(AccountType.fromJson(item).toCompanion(true));
       }
       final typeRepository = AccountTypeRepository(database);
       await typeRepository.seedDefaultsIfEmpty();
 
-      for (final item
-          in (decoded['banks'] is List ? decoded['banks'] as List : const [])) {
-        if (item is! Map<String, dynamic>) continue;
+      for (final item in tables['banks']!) {
         await database
             .into(database.banks)
             .insert(
@@ -221,11 +254,7 @@ class DatabaseBackupService {
             );
       }
 
-      for (final item
-          in (decoded['accounts'] is List
-              ? decoded['accounts'] as List
-              : const [])) {
-        if (item is! Map) continue;
+      for (final item in tables['accounts']!) {
         final data = Map<String, dynamic>.from(item);
         final savedId = data['accountTypeId'] as String?;
         final savedType = savedId == null
@@ -244,11 +273,9 @@ class DatabaseBackupService {
             .into(database.accounts)
             .insert(Account.fromJson(data).toCompanion(true));
       }
-      await _restoreLegacyBanks(database);
+      if (backup.version < 3) await _restoreLegacyBanks(database);
 
-      for (final item in categoriesRaw) {
-        if (item is! Map<String, dynamic>) continue;
-
+      for (final item in tables['categories']!) {
         await database
             .into(database.expenseCategories)
             .insert(
@@ -262,9 +289,7 @@ class DatabaseBackupService {
             );
       }
 
-      for (final item in expensesRaw) {
-        if (item is! Map<String, dynamic>) continue;
-
+      for (final item in tables['expenses']!) {
         await database
             .into(database.expenses)
             .insert(
@@ -285,9 +310,7 @@ class DatabaseBackupService {
             );
       }
 
-      for (final item in parsedIncomeSources) {
-        if (item is! Map<String, dynamic>) continue;
-
+      for (final item in tables['incomeSources']!) {
         await database
             .into(database.incomeSources)
             .insert(
@@ -303,13 +326,12 @@ class DatabaseBackupService {
 
       final legacySourceMap = <String, String>{};
 
-      for (final item in parsedIncomes) {
-        if (item is! Map<String, dynamic>) continue;
-
+      for (final item in tables['incomes']!) {
         String? sourceId = item['sourceId'] as String?;
         final sourceName = (item['source'] as String?)?.trim();
 
-        if ((sourceId == null || sourceId.isEmpty) &&
+        if (backup.version == 1 &&
+            (sourceId == null || sourceId.isEmpty) &&
             sourceName != null &&
             sourceName.isNotEmpty) {
           final existingId = legacySourceMap[sourceName];
@@ -353,9 +375,7 @@ class DatabaseBackupService {
             );
       }
 
-      for (final item in parsedLends) {
-        if (item is! Map<String, dynamic>) continue;
-
+      for (final item in tables['lends']!) {
         await database
             .into(database.lends)
             .insert(
@@ -377,9 +397,7 @@ class DatabaseBackupService {
             );
       }
 
-      for (final item in parsedBorrows) {
-        if (item is! Map<String, dynamic>) continue;
-
+      for (final item in tables['borrows']!) {
         await database
             .into(database.borrows)
             .insert(
@@ -400,70 +418,30 @@ class DatabaseBackupService {
               ),
             );
       }
-      for (final item
-          in (decoded['transfers'] is List
-              ? decoded['transfers'] as List
-              : const [])) {
-        if (item is! Map) continue;
+      for (final item in tables['transfers']!) {
         await database
             .into(database.accountTransfers)
-            .insert(
-              AccountTransfer.fromJson(
-                Map<String, dynamic>.from(item),
-              ).toCompanion(true),
-            );
+            .insert(AccountTransfer.fromJson(item).toCompanion(true));
       }
-      for (final item
-          in (decoded['snapshots'] is List
-              ? decoded['snapshots'] as List
-              : const [])) {
-        if (item is! Map) continue;
+      for (final item in tables['snapshots']!) {
         await database
             .into(database.accountBalanceSnapshots)
-            .insert(
-              AccountBalanceSnapshot.fromJson(
-                Map<String, dynamic>.from(item),
-              ).toCompanion(true),
-            );
+            .insert(AccountBalanceSnapshot.fromJson(item).toCompanion(true));
       }
-      for (final item
-          in (decoded['adjustments'] is List
-              ? decoded['adjustments'] as List
-              : const [])) {
-        if (item is! Map) continue;
+      for (final item in tables['adjustments']!) {
         await database
             .into(database.balanceAdjustments)
-            .insert(
-              BalanceAdjustment.fromJson(
-                Map<String, dynamic>.from(item),
-              ).toCompanion(true),
-            );
+            .insert(BalanceAdjustment.fromJson(item).toCompanion(true));
       }
-      for (final item
-          in (decoded['lendRepayments'] is List
-              ? decoded['lendRepayments'] as List
-              : const [])) {
-        if (item is! Map) continue;
+      for (final item in tables['lendRepayments']!) {
         await database
             .into(database.lendRepayments)
-            .insert(
-              LendRepayment.fromJson(
-                Map<String, dynamic>.from(item),
-              ).toCompanion(true),
-            );
+            .insert(LendRepayment.fromJson(item).toCompanion(true));
       }
-      for (final item
-          in (decoded['borrowRepayments'] is List
-              ? decoded['borrowRepayments'] as List
-              : const [])) {
-        if (item is! Map) continue;
+      for (final item in tables['borrowRepayments']!) {
         await database
             .into(database.borrowRepayments)
-            .insert(
-              BorrowRepayment.fromJson(
-                Map<String, dynamic>.from(item),
-              ).toCompanion(true),
-            );
+            .insert(BorrowRepayment.fromJson(item).toCompanion(true));
       }
     });
   }

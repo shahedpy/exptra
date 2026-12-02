@@ -34,10 +34,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     final account = controller.accounts.firstWhere(
       (a) => a.id == widget.accountId,
     );
-    final allEntries = calc
-        .entriesFor(account.id)
-        .where((e) => !e.date.isBefore(account.openingBalanceDate))
-        .toList();
+    final allEntries = calc.statementEntries(account);
     final running = <String, int>{};
     var balance = Money.cents(account.openingBalance);
     for (final e in allEntries) {
@@ -190,6 +187,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 ChoiceChip(
                   label: Text(t[0].toUpperCase() + t.substring(1)),
                   selected: type == t,
+                  showCheckmark: false,
                   visualDensity: VisualDensity.compact,
                   onSelected: (_) => setState(() => type = t),
                 ),

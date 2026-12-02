@@ -146,6 +146,7 @@ class _IncomeExpensePageState extends State<IncomeExpensePage> {
                   ChoiceChip(
                     label: Text(label),
                     selected: filter == index,
+                    showCheckmark: false,
                     visualDensity: VisualDensity.compact,
                     onSelected: (_) => setState(() => filter = index),
                   ),

@@ -44,6 +44,7 @@ class RecentActivity extends StatelessWidget {
               ChoiceChip(
                 label: Text(label),
                 selected: controller.selectedTransactionTab.value == tab,
+                showCheckmark: false,
                 onSelected: (_) => controller.selectTab(tab),
                 visualDensity: VisualDensity.compact,
               ),
@@ -78,7 +79,7 @@ class RecentActivity extends StatelessWidget {
                   Text(
                     hasEntries
                         ? 'Try another filter or month.'
-                        : 'Add your first income or expense to start tracking your হিসাব.',
+                        : 'Add your first income or expense to start tracking your finances.',
                     style: theme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),

@@ -52,27 +52,33 @@ class LendBorrowController extends GetxController {
     String? note,
     required DateTime date,
   }) async {
+    if (type == typeLend) {
+      await lendRepository.insertLend(
+        personName: personName,
+        amount: amount,
+        accountId: accountId,
+        note: note,
+        date: date,
+      );
+    } else if (type == typeBorrow) {
+      await borrowRepository.insertBorrow(
+        personName: personName,
+        amount: amount,
+        accountId: accountId,
+        note: note,
+        date: date,
+      );
+    } else {
+      throw ArgumentError('Unknown entry type');
+    }
+    await _refreshAfterSave();
+  }
+
+  Future<void> _refreshAfterSave() async {
     try {
-      if (type == typeLend) {
-        await lendRepository.insertLend(
-          personName: personName,
-          amount: amount,
-          accountId: accountId,
-          note: note,
-          date: date,
-        );
-      } else if (type == typeBorrow) {
-        await borrowRepository.insertBorrow(
-          personName: personName,
-          amount: amount,
-          accountId: accountId,
-          note: note,
-          date: date,
-        );
-      }
       await loadEntries();
-    } catch (e) {
-      Get.snackbar('Error', 'Failed to add entry: $e');
+    } catch (_) {
+      Get.snackbar('Entry saved', 'Reopen EXPTRA to refresh your screens.');
     }
   }
 
@@ -98,30 +104,28 @@ class LendBorrowController extends GetxController {
     String? note,
     required DateTime date,
   }) async {
-    try {
-      if (type == typeLend) {
-        await lendRepository.updateLend(
-          id: id,
-          personName: personName,
-          amount: amount,
-          accountId: accountId,
-          note: note,
-          date: date,
-        );
-      } else if (type == typeBorrow) {
-        await borrowRepository.updateBorrow(
-          id: id,
-          personName: personName,
-          amount: amount,
-          accountId: accountId,
-          note: note,
-          date: date,
-        );
-      }
-      await loadEntries();
-    } catch (e) {
-      Get.snackbar('Error', 'Failed to update entry: $e');
+    if (type == typeLend) {
+      await lendRepository.updateLend(
+        id: id,
+        personName: personName,
+        amount: amount,
+        accountId: accountId,
+        note: note,
+        date: date,
+      );
+    } else if (type == typeBorrow) {
+      await borrowRepository.updateBorrow(
+        id: id,
+        personName: personName,
+        amount: amount,
+        accountId: accountId,
+        note: note,
+        date: date,
+      );
+    } else {
+      throw ArgumentError('Unknown entry type');
     }
+    await _refreshAfterSave();
   }
 
   Future<void> repay({

@@ -43,8 +43,34 @@ class FinancialReportsPage extends StatelessWidget {
         (b) => !b.isDeleted && calc.outstandingBorrow(b) > 0,
       );
       final now = DateTime.now();
+      final allDates = [
+        ...calc.incomes.where((e) => !e.isDeleted).map((e) => e.incomeDate),
+        ...calc.expenses.where((e) => !e.isDeleted).map((e) => e.expenseDate),
+        ...calc.transfers.where((e) => !e.isDeleted).map((e) => e.transferDate),
+        ...calc.lends.where((e) => !e.isDeleted).map((e) => e.lendDate),
+        ...calc.borrows.where((e) => !e.isDeleted).map((e) => e.borrowDate),
+        ...calc.lendRepayments
+            .where((e) => !e.isDeleted)
+            .map((e) => e.repaymentDate),
+        ...calc.borrowRepayments
+            .where((e) => !e.isDeleted)
+            .map((e) => e.repaymentDate),
+        ...calc.adjustments.where((e) => !e.isDeleted).map((e) => e.date),
+      ];
+      final oldest = allDates.isEmpty
+          ? now
+          : allDates.reduce((a, b) => a.isBefore(b) ? a : b);
+      final oldestMonth = DateTime(oldest.year, oldest.month, 1);
+      final currentMonth = DateTime(now.year, now.month, 1);
+      int monthCount =
+          (currentMonth.year - oldestMonth.year) * 12 +
+          (currentMonth.month - oldestMonth.month) +
+          1;
+      if (monthCount < 1) monthCount = 1;
+      if (monthCount > 12) monthCount = 12;
+
       final months = List.generate(
-        6,
+        monthCount,
         (i) => DateTime(now.year, now.month - i, 1),
       );
       return ListView(

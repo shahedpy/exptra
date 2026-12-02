@@ -121,11 +121,14 @@ class _TransferPageState extends State<TransferPage> {
           AppAmountField(
             controller: fee,
             label: 'Fee (optional expense)',
-            validator: (v) =>
-                double.tryParse((v ?? '').replaceAll(',', '')) == null ||
-                    CurrencyHelper.parseAmount(v!) < 0
-                ? 'Enter a nonnegative fee'
-                : null,
+            validator: (value) {
+              final text = (value ?? '').trim().replaceAll(',', '');
+              if (text.isEmpty) return null;
+              final fee = double.tryParse(text);
+              return fee == null || !(fee * 100).isFinite || fee < 0
+                  ? 'Enter a nonnegative fee'
+                  : null;
+            },
           ),
           const SizedBox(height: 16),
           AppDateField(

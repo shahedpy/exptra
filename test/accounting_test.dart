@@ -75,6 +75,59 @@ void main() {
     expect(calc.balanceOf(a), 500000);
   });
 
+  test(
+    'opening day includes earlier entries and excludes the previous day',
+    () async {
+      final id = await accounting.saveAccount(
+        institutionName: '',
+        name: 'Wallet',
+        type: 'Cash',
+        openingBalance: 100,
+        openingBalanceDate: day1.add(const Duration(hours: 15)),
+      );
+      final cash = (await accounting.accounts()).single;
+      final repo = IncomeRepository(db);
+      await repo.insertIncome(amount: 5, date: day1, accountId: id);
+      await repo.insertIncome(
+        amount: 8,
+        date: day1.subtract(const Duration(days: 1)),
+        accountId: id,
+      );
+      final calc = await accounting.calculator();
+      expect(calc.statementEntries(cash).single.amount, 500);
+      expect(calc.balanceOf(cash, through: day1), 10500);
+    },
+  );
+
+  test('invalid transfer cannot change either account balance', () async {
+    final a = await account('A', 100), b = await account('B', 0);
+    Future<void> transfer({
+      String? to,
+      double amount = 1,
+      double fee = 0,
+      DateTime? date,
+    }) => accounting.transfer(
+      fromId: a.id,
+      toId: to ?? b.id,
+      amount: amount,
+      fee: fee,
+      date: date ?? day1,
+    );
+    for (final value in [0.001, double.nan, double.infinity]) {
+      await expectLater(transfer(amount: value), throwsArgumentError);
+    }
+    await expectLater(transfer(fee: double.nan), throwsArgumentError);
+    await expectLater(transfer(to: a.id), throwsArgumentError);
+    await expectLater(transfer(to: 'missing'), throwsArgumentError);
+    await expectLater(
+      transfer(date: day1.subtract(const Duration(days: 1))),
+      throwsArgumentError,
+    );
+    await accounting.archiveAccount(b.id, true);
+    await expectLater(transfer(), throwsArgumentError);
+    expect(await db.select(db.accountTransfers).get(), isEmpty);
+  });
+
   test('lend and borrow partial repayments preserve net worth', () async {
     final cash = await account('Cash', 20000);
     await LendRepository(db).insertLend(
@@ -98,6 +151,15 @@ void main() {
     expect(calc.balanceOf(cash), 1700000);
     expect(calc.outstandingLend(lend), 300000);
     expect(calc.position().netWorth, 2000000);
+    // A midnight repayment can belong to the same business day as the loan.
+    await LendRepository(db).updateLend(
+      id: lend.id,
+      personName: lend.personName,
+      accountId: cash.id,
+      amount: lend.amount,
+      date: lend.lendDate,
+      note: 'Same-day repayment',
+    );
     await BorrowRepository(db).insertBorrow(
       personName: 'Rahim',
       amount: 5000,
@@ -118,6 +180,13 @@ void main() {
     calc = await accounting.calculator();
     expect(calc.balanceOf(cash), 2000000);
     expect(calc.outstandingBorrow(borrow), 300000);
+    final repayments = calc
+        .entriesFor(cash.id)
+        .where((e) => e.title.endsWith('repayment'));
+    expect(
+      repayments.map((e) => e.person),
+      unorderedEquals(['Rahim', 'Jabed']),
+    );
     expect(calc.position().netWorth, 2000000);
     await expectLater(
       accounting.repayBorrow(
@@ -207,13 +276,23 @@ void main() {
     );
     expect(Money.cents(snapshot.difference), 53500);
     expect((await accounting.calculator()).balanceOf(a), 1000000);
-    await accounting.adjustSnapshot(snapshot);
+    final attempts = await Future.wait(
+      List.generate(2, (_) async {
+        try {
+          await accounting.adjustSnapshot(snapshot);
+          return true;
+        } on StateError {
+          return false;
+        }
+      }),
+    );
+    expect(attempts, unorderedEquals([true, false]));
     expect((await accounting.calculator()).balanceOf(a), 1053500);
     await expectLater(accounting.adjustSnapshot(snapshot), throwsStateError);
   });
 
   test(
-    'clearing data is atomic and restores the standard account types',
+    'clear is atomic and a backup round trip restores every table',
     () async {
       await db.customStatement('PRAGMA foreign_keys = ON');
       final cash = await account('Wallet', 10000);
@@ -292,6 +371,13 @@ void main() {
       );
       await accounting.adjustSnapshot(snapshot);
 
+      final dir = await Directory.systemTemp.createTemp('exptra-roundtrip-');
+      addTearDown(() => dir.delete(recursive: true));
+      final service = DatabaseBackupService();
+      final file = await service.createBackupFile(
+        db,
+        outputPath: '${dir.path}/full.exptra',
+      );
       final before = {
         for (final table in db.allTables) table: await db.select(table).get(),
       };
@@ -320,6 +406,17 @@ void main() {
         (await types.all()).map((type) => type.name),
         orderedEquals(defaultAccountTypes.map((type) => type.name)),
       );
+      final preview = await service.readBackup(file.path);
+      expect(preview.accountCount, 2);
+      expect(preview.transactionCount, 8);
+      await service.restoreBackup(preview, db);
+      for (final entry in before.entries) {
+        expect(
+          await db.select(entry.key).get(),
+          unorderedEquals(entry.value),
+          reason: entry.key.actualTableName,
+        );
+      }
     },
   );
 
@@ -389,6 +486,48 @@ void main() {
       }
     },
   );
+
+  test('damaged backups leave the existing accounts untouched', () async {
+    final a = await account('Wallet', 100);
+    final dir = await Directory.systemTemp.createTemp('exptra-restore-');
+    addTearDown(() => dir.delete(recursive: true));
+    final service = DatabaseBackupService();
+    final file = await service.createBackupFile(
+      db,
+      outputPath: '${dir.path}/test.exptra',
+    );
+    final data = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    final preview = await service.readBackup(file.path);
+    expect(preview.accountCount, 1);
+    expect(preview.transactionCount, 0);
+    expect(preview.exportedAt, isNotNull);
+    for (final invalid in [
+      {...data}..remove('incomes'),
+      {...data, 'accounts': 'invalid'},
+      {
+        ...data,
+        'expenses': [null],
+      },
+      {
+        ...data,
+        'incomes': [
+          {'id': 'missing-fields'},
+        ],
+      },
+      {...data, 'version': 5},
+    ]) {
+      await file.writeAsString(jsonEncode(invalid));
+      await expectLater(
+        service.restoreBackupFromPath(backupPath: file.path, database: db),
+        throwsA(anything),
+      );
+      expect(await accounting.accounts(), [a]);
+    }
+    // The confirmed preview restores exactly the data the user inspected.
+    await db.clearAllData();
+    await service.restoreBackup(preview, db);
+    expect(await accounting.accounts(), [a]);
+  });
 
   test('v1 schema migrates without assigning old income', () async {
     await db.close();

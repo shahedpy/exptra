@@ -52,26 +52,34 @@ class BorrowRepository {
     String? note,
     required DateTime date,
   }) async {
-    final repayments = await (db.select(
-      db.borrowRepayments,
-    )..where((r) => r.borrowId.equals(id) & r.isDeleted.equals(false))).get();
-    final repaid = repayments.fold<int>(
-      0,
-      (sum, r) => sum + Money.cents(r.amount),
-    );
-    if (Money.cents(amount) <= 0 ||
-        Money.cents(amount) < repaid ||
-        repayments.any((r) => r.repaymentDate.isBefore(date))) {
-      throw ArgumentError('Amount or date conflicts with recorded repayments');
-    }
-    await (db.update(db.borrows)..where((tbl) => tbl.id.equals(id))).write(
-      BorrowsCompanion(
-        personName: Value(personName),
-        amount: Value(Money.normalize(amount)),
-        accountId: Value(accountId),
-        note: Value(note),
-        borrowDate: Value(date),
-      ),
-    );
+    await db.transaction(() async {
+      final repayments = await (db.select(
+        db.borrowRepayments,
+      )..where((r) => r.borrowId.equals(id) & r.isDeleted.equals(false))).get();
+      final repaid = repayments.fold<int>(
+        0,
+        (sum, r) => sum + Money.cents(r.amount),
+      );
+      if (Money.cents(amount) <= 0 ||
+          Money.cents(amount) < repaid ||
+          repayments.any(
+            (r) => r.repaymentDate.isBefore(
+              DateTime(date.year, date.month, date.day),
+            ),
+          )) {
+        throw ArgumentError(
+          'Amount or date conflicts with recorded repayments',
+        );
+      }
+      await (db.update(db.borrows)..where((tbl) => tbl.id.equals(id))).write(
+        BorrowsCompanion(
+          personName: Value(personName),
+          amount: Value(Money.normalize(amount)),
+          accountId: Value(accountId),
+          note: Value(note),
+          borrowDate: Value(date),
+        ),
+      );
+    });
   }
 }

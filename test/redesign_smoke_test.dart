@@ -286,6 +286,49 @@ void main() {
     expect(find.text('All months'), findsOneWidget);
   });
 
+  testWidgets('expense reports include transfer fees across all groupings', (
+    tester,
+  ) async {
+    final repo = AccountingRepository(db);
+    final day = DateTime.now();
+    Future<String> addAccount(String name) => repo.saveAccount(
+      institutionName: '',
+      name: name,
+      type: 'Cash',
+      openingBalance: 100,
+      openingBalanceDate: day,
+    );
+    final a = await addAccount('Cash'), b = await addAccount('Wallet');
+    await repo.transfer(fromId: a, toId: b, amount: 20, fee: 1.25, date: day);
+    await repo.transfer(fromId: b, toId: a, amount: 10, date: day);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    Get.to(() => const ReportPage());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Expense'));
+    await tester.pumpAndSettle();
+    for (final grouping in ['Daily', 'Monthly', 'By category']) {
+      await tester.tap(find.text(grouping));
+      await tester.pumpAndSettle();
+      final card = find.ancestor(
+        of: find.text('Total'),
+        matching: find.byType(Card),
+      );
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text(CurrencyHelper.formatAmount(1.25)),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('1')),
+        findsOneWidget,
+      );
+    }
+    expect(find.text('Transfer fees'), findsOneWidget);
+  });
+
   testWidgets('financial history filters reflow with larger text', (
     tester,
   ) async {
@@ -774,6 +817,42 @@ void main() {
     await tester.pumpAndSettle();
     final account = (await db.select(db.accounts).get()).single;
     expect(account.accountTypeId, type.id);
+  });
+
+  testWidgets('a failed lend save keeps the draft available for retry', (
+    tester,
+  ) async {
+    await db.customStatement("""
+      CREATE TRIGGER fail_lend BEFORE INSERT ON lends
+      BEGIN SELECT RAISE(ABORT, 'test write failure'); END
+    """);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    Get.toNamed(AppRoutes.addLend);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Person'),
+      'Test person',
+    );
+    await tester.enterText(find.widgetWithText(TextFormField, 'Amount'), '25');
+    FocusManager.instance.primaryFocus?.unfocus();
+    final save = find.widgetWithText(FilledButton, 'Save Lend');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Could not save lend. Please try again.'), findsOneWidget);
+    expect(find.text('Test person'), findsOneWidget);
+    expect(await db.select(db.lends).get(), isEmpty);
+    await db.customStatement('DROP TRIGGER fail_lend');
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(save, findsNothing);
+    expect((await db.select(db.lends).get()).single.amount, 25);
+    expect(find.text('Lend added successfully'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('repayment can add an account and keep its draft', (

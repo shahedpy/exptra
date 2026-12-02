@@ -27,21 +27,25 @@ class IncomeController extends GetxController {
     String? note,
     required DateTime date,
   }) async {
+    await repository.insertIncome(
+      amount: amount,
+      accountId: accountId,
+      sourceId: sourceId,
+      source: source,
+      note: note,
+      date: date,
+    );
+    await _refreshAfterSave();
+  }
+
+  Future<void> _refreshAfterSave() async {
     try {
-      await repository.insertIncome(
-        amount: amount,
-        accountId: accountId,
-        sourceId: sourceId,
-        source: source,
-        note: note,
-        date: date,
-      );
       await loadIncomes();
       if (Get.isRegistered<AccountController>()) {
         await Get.find<AccountController>().reload();
       }
-    } catch (e) {
-      Get.snackbar('Error', 'Failed to add income: $e');
+    } catch (_) {
+      Get.snackbar('Entry saved', 'Reopen EXPTRA to refresh your screens.');
     }
   }
 
@@ -66,23 +70,16 @@ class IncomeController extends GetxController {
     String? note,
     required DateTime date,
   }) async {
-    try {
-      await repository.updateIncome(
-        id: id,
-        amount: amount,
-        accountId: accountId,
-        sourceId: sourceId,
-        source: source,
-        note: note,
-        date: date,
-      );
-      await loadIncomes();
-      if (Get.isRegistered<AccountController>()) {
-        await Get.find<AccountController>().reload();
-      }
-    } catch (e) {
-      Get.snackbar('Error', 'Failed to update income: $e');
-    }
+    await repository.updateIncome(
+      id: id,
+      amount: amount,
+      accountId: accountId,
+      sourceId: sourceId,
+      source: source,
+      note: note,
+      date: date,
+    );
+    await _refreshAfterSave();
   }
 
   double getTotalIncome() {

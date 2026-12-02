@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/db/app_database.dart';
 import '../../core/db/database_backup_service.dart';
 import '../../core/routes/app_routes.dart';
+import '../../core/utils/helpers.dart';
 import '../reports/report_page.dart';
 import '../expense_category/expense_category_controller.dart';
 import '../income_source/income_source_controller.dart';
@@ -217,46 +218,49 @@ class _MorePageState extends State<MorePage> {
 
   Future<void> _restoreData() async {
     try {
-      final selectedFile = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['exptra'],
-      );
+      // Mobile file providers may not register a MIME type for .exptra.
+      final selection = await FilePicker.platform.pickFiles(type: FileType.any);
+      final file = selection?.files.single;
+      final path = file?.path;
+      if (!mounted || file == null || path == null) return;
 
-      final backupPath = selectedFile?.files.single.path;
-      if (backupPath == null) {
-        return;
-      }
-
-      final confirmed = await Get.dialog<bool>(
-        AlertDialog(
-          title: const Text('Restore Backup'),
-          content: const Text(
-            'Current local data will be replaced with backup data. Continue?',
+      final service = DatabaseBackupService();
+      final preview = await service.readBackup(path);
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: const Text('Restore backup?'),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(file.name, style: Theme.of(context).textTheme.titleMedium),
+              if (preview.exportedAt case final date?)
+                Text('Exported ${DateHelper.formatDateTime(date)}'),
+              Text('Accounts: ${preview.accountCount}'),
+              Text('Transactions: ${preview.transactionCount}'),
+              const SizedBox(height: 12),
+              const Text(
+                'Restoring this file replaces all data on this device.',
+              ),
+            ],
           ),
           actions: [
             TextButton(
-              onPressed: () => Get.back(result: false),
+              onPressed: () => Navigator.pop(context, false),
               child: const Text('Cancel'),
             ),
-            TextButton(
-              onPressed: () => Get.back(result: true),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
               child: const Text('Restore'),
             ),
           ],
         ),
       );
-
-      if (confirmed != true) {
-        return;
-      }
-
-      final backupService = DatabaseBackupService();
-      final db = Get.find<AppDatabase>();
-      await backupService.restoreBackupFromPath(
-        backupPath: backupPath,
-        database: db,
-      );
-
+      if (!mounted || confirmed != true) return;
+      await service.restoreBackup(preview, Get.find<AppDatabase>());
       await _reloadData();
       Get.snackbar('Restore Complete', 'Data restored from backup file.');
     } catch (e) {
@@ -270,7 +274,10 @@ class _MorePageState extends State<MorePage> {
       builder: (context) {
         final colors = Theme.of(context).colorScheme;
         return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 24,
+          ),
           scrollable: true,
           title: const Text('Clear all data?'),
           content: const Text(

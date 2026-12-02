@@ -6,6 +6,10 @@ import '../expense_category/expense_category_controller.dart';
 import '../income_source/income_source_controller.dart';
 import '../lend_borrow/lend_borrow_controller.dart';
 import '../../core/db/app_database.dart';
+import '../../data/services/financial_calculator.dart';
+import '../accounts/account_controller.dart';
+
+typedef _ExpenseItem = ({DateTime date, int cents, String? categoryId});
 
 enum ReportType { monthWise, categoryWise, dailyWise }
 
@@ -26,6 +30,8 @@ class ReportSummaryItem {
 }
 
 class ReportController extends GetxController {
+  late final AccountController accountController;
+  late final Worker _reportWorker;
   late final ExpenseController expenseController;
   late final IncomeController incomeController;
   late final ExpenseCategoryController categoryController;
@@ -54,14 +60,16 @@ class ReportController extends GetxController {
 
   @override
   void onInit() {
+    accountController = Get.find<AccountController>();
     expenseController = Get.find<ExpenseController>();
     incomeController = Get.find<IncomeController>();
     categoryController = Get.find<ExpenseCategoryController>();
     incomeSourceController = Get.find<IncomeSourceController>();
     lendBorrowController = Get.find<LendBorrowController>();
 
-    everAll(
+    _reportWorker = everAll(
       [
+        accountController.calculator,
         expenseController.expenses,
         incomeController.incomes,
         categoryController.categories,
@@ -77,6 +85,12 @@ class ReportController extends GetxController {
 
     _generateReports();
     super.onInit();
+  }
+
+  @override
+  void onClose() {
+    _reportWorker.dispose();
+    super.onClose();
   }
 
   void changeType(ReportType type) {
@@ -130,7 +144,19 @@ class ReportController extends GetxController {
   }
 
   void _generateReports() {
-    final expenses = expenseController.expenses;
+    final expenses = <_ExpenseItem>[
+      for (final e in expenseController.expenses)
+        (
+          date: e.expenseDate,
+          cents: Money.cents(e.amount),
+          categoryId: e.categoryId,
+        ),
+      for (final t
+          in accountController.calculator.value?.transfers ??
+              <AccountTransfer>[])
+        if (!t.isDeleted && Money.cents(t.fee) != 0)
+          (date: t.transferDate, cents: Money.cents(t.fee), categoryId: null),
+    ];
     final incomes = incomeController.incomes;
     final lends = lendBorrowController.lends;
     final borrows = lendBorrowController.borrows;
@@ -152,23 +178,23 @@ class ReportController extends GetxController {
     borrowDailyWiseReports.value = _buildBorrowDailyWise(borrows);
   }
 
-  List<ReportSummaryItem> _buildExpenseMonthWise(List<Expense> expenses) {
-    final grouped = <DateTime, List<Expense>>{};
+  List<ReportSummaryItem> _buildExpenseMonthWise(List<_ExpenseItem> expenses) {
+    final grouped = <DateTime, List<_ExpenseItem>>{};
 
     for (final expense in expenses) {
-      final monthKey = DateTime(
-        expense.expenseDate.year,
-        expense.expenseDate.month,
-      );
+      final monthKey = DateTime(expense.date.year, expense.date.month);
       grouped.putIfAbsent(monthKey, () => []).add(expense);
     }
 
     final items = grouped.entries.map((entry) {
       final monthExpenses = entry.value;
-      final amount = monthExpenses.fold(0.0, (sum, item) => sum + item.amount);
+      final amount = monthExpenses.fold<int>(
+        0,
+        (sum, item) => sum + item.cents,
+      );
       return ReportSummaryItem(
         label: _monthLabel(entry.key),
-        amount: amount,
+        amount: Money.bdt(amount),
         transactionCount: monthExpenses.length,
       );
     }).toList();
@@ -182,33 +208,40 @@ class ReportController extends GetxController {
     return items;
   }
 
-  List<ReportSummaryItem> _buildExpenseCategoryWise(List<Expense> expenses) {
+  List<ReportSummaryItem> _buildExpenseCategoryWise(
+    List<_ExpenseItem> expenses,
+  ) {
     final selected = selectedMonth.value;
     final monthExpenses = expenses
         .where(
           (expense) =>
-              expense.expenseDate.year == selected.year &&
-              expense.expenseDate.month == selected.month,
+              expense.date.year == selected.year &&
+              expense.date.month == selected.month,
         )
         .toList();
 
-    final grouped = <String, List<Expense>>{};
+    final grouped = <String?, List<_ExpenseItem>>{};
 
     for (final expense in monthExpenses) {
       grouped.putIfAbsent(expense.categoryId, () => []).add(expense);
     }
 
     final items = grouped.entries.map((entry) {
-      final category = categoryController.getCategoryById(entry.key);
+      final categoryId = entry.key;
+      final category = categoryId == null
+          ? null
+          : categoryController.getCategoryById(categoryId);
       final categoryExpenses = entry.value;
-      final amount = categoryExpenses.fold(
-        0.0,
-        (sum, item) => sum + item.amount,
+      final amount = categoryExpenses.fold<int>(
+        0,
+        (sum, item) => sum + item.cents,
       );
 
       return ReportSummaryItem(
-        label: category?.name ?? 'Unknown',
-        amount: amount,
+        label: categoryId == null
+            ? 'Transfer fees'
+            : category?.name ?? 'Unknown',
+        amount: Money.bdt(amount),
         transactionCount: categoryExpenses.length,
         color: category?.color,
       );
@@ -218,34 +251,34 @@ class ReportController extends GetxController {
     return items;
   }
 
-  List<ReportSummaryItem> _buildExpenseDailyWise(List<Expense> expenses) {
+  List<ReportSummaryItem> _buildExpenseDailyWise(List<_ExpenseItem> expenses) {
     final selected = selectedMonth.value;
     final monthExpenses = expenses
         .where(
           (expense) =>
-              expense.expenseDate.year == selected.year &&
-              expense.expenseDate.month == selected.month,
+              expense.date.year == selected.year &&
+              expense.date.month == selected.month,
         )
         .toList();
 
-    final grouped = <DateTime, List<Expense>>{};
+    final grouped = <DateTime, List<_ExpenseItem>>{};
 
     for (final expense in monthExpenses) {
       final dayKey = DateTime(
-        expense.expenseDate.year,
-        expense.expenseDate.month,
-        expense.expenseDate.day,
+        expense.date.year,
+        expense.date.month,
+        expense.date.day,
       );
       grouped.putIfAbsent(dayKey, () => []).add(expense);
     }
 
     final items = grouped.entries.map((entry) {
       final dayExpenses = entry.value;
-      final amount = dayExpenses.fold(0.0, (sum, item) => sum + item.amount);
+      final amount = dayExpenses.fold<int>(0, (sum, item) => sum + item.cents);
 
       return ReportSummaryItem(
         label: _dayLabel(entry.key),
-        amount: amount,
+        amount: Money.bdt(amount),
         transactionCount: dayExpenses.length,
       );
     }).toList();

@@ -136,7 +136,7 @@ class ValidationHelper {
         .trim();
 
     final amount = double.tryParse(normalized);
-    if (amount == null) {
+    if (amount == null || !amount.isFinite) {
       return 'Invalid amount';
     }
 

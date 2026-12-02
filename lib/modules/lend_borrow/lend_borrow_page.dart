@@ -110,6 +110,7 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                     ChoiceChip(
                       label: Text(label),
                       selected: _selectedIndex == index,
+                      showCheckmark: false,
                       visualDensity: VisualDensity.compact,
                       onSelected: (_) => setState(() => _selectedIndex = index),
                     ),

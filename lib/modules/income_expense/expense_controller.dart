@@ -25,20 +25,24 @@ class ExpenseController extends GetxController {
     String? note,
     required DateTime date,
   }) async {
+    await repository.insertExpense(
+      categoryId: categoryId,
+      amount: amount,
+      accountId: accountId,
+      note: note,
+      date: date,
+    );
+    await _refreshAfterSave();
+  }
+
+  Future<void> _refreshAfterSave() async {
     try {
-      await repository.insertExpense(
-        categoryId: categoryId,
-        amount: amount,
-        accountId: accountId,
-        note: note,
-        date: date,
-      );
       await loadExpenses();
       if (Get.isRegistered<AccountController>()) {
         await Get.find<AccountController>().reload();
       }
-    } catch (e) {
-      Get.snackbar('Error', 'Failed to add expense: $e');
+    } catch (_) {
+      Get.snackbar('Entry saved', 'Reopen EXPTRA to refresh your screens.');
     }
   }
 
@@ -62,22 +66,15 @@ class ExpenseController extends GetxController {
     String? note,
     required DateTime date,
   }) async {
-    try {
-      await repository.updateExpense(
-        id: id,
-        categoryId: categoryId,
-        amount: amount,
-        accountId: accountId,
-        note: note,
-        date: date,
-      );
-      await loadExpenses();
-      if (Get.isRegistered<AccountController>()) {
-        await Get.find<AccountController>().reload();
-      }
-    } catch (e) {
-      Get.snackbar('Error', 'Failed to update expense: $e');
-    }
+    await repository.updateExpense(
+      id: id,
+      categoryId: categoryId,
+      amount: amount,
+      accountId: accountId,
+      note: note,
+      date: date,
+    );
+    await _refreshAfterSave();
   }
 
   double getTotalExpenses() {

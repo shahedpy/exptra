@@ -257,6 +257,7 @@ class FinancialCalculator {
           '${lendNames[item.lendId] ?? 'Lend'} repayment',
           item.amount,
           item.note,
+          person: lendNames[item.lendId],
         );
       }
     }
@@ -284,6 +285,7 @@ class FinancialCalculator {
           '${borrowNames[item.borrowId] ?? 'Borrow'} repayment',
           -item.amount,
           item.note,
+          person: borrowNames[item.borrowId],
         );
       }
     }
@@ -306,14 +308,21 @@ class FinancialCalculator {
     return entries;
   }
 
+  List<LedgerEntry> statementEntries(Account account, {DateTime? through}) =>
+      entriesFor(
+        account.id,
+        through: through,
+      ).where((e) => _through(account.openingBalanceDate, e.date)).toList();
+
   int balanceOf(Account account, {DateTime? through}) {
     if (account.isDeleted || !_through(account.openingBalanceDate, through)) {
       return 0;
     }
     return Money.cents(account.openingBalance) +
-        entriesFor(account.id, through: through)
-            .where((e) => !e.date.isBefore(account.openingBalanceDate))
-            .fold<int>(0, (s, e) => s + e.amount);
+        statementEntries(
+          account,
+          through: through,
+        ).fold<int>(0, (s, e) => s + e.amount);
   }
 
   int outstandingLend(Lend lend, {DateTime? through}) {

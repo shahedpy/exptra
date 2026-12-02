@@ -23,6 +23,7 @@ class _AddBorrowPageState extends State<AddBorrowPage> {
   late final LendBorrowController controller = Get.find<LendBorrowController>();
 
   late DateTime _selectedDate;
+  bool _saving = false;
   bool _isEdit = false;
   String? _editingId;
   String? _accountId;
@@ -106,7 +107,7 @@ class _AddBorrowPageState extends State<AddBorrowPage> {
             width: double.infinity,
             height: 48,
             child: FilledButton(
-              onPressed: _submitForm,
+              onPressed: _saving ? null : _submitForm,
               child: Text(_isEdit ? 'Update Borrow' : 'Save Borrow'),
             ),
           ),
@@ -130,36 +131,55 @@ class _AddBorrowPageState extends State<AddBorrowPage> {
     }
   }
 
-  void _submitForm() {
+  Future<void> _submitForm() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
 
     final amount = CurrencyHelper.parseAmount(_amountController.text);
 
-    if (_isEdit && _editingId != null) {
-      controller.updateEntry(
-        id: _editingId!,
-        personName: _nameController.text.trim(),
-        amount: amount,
-        accountId: _accountId,
-        type: LendBorrowController.typeBorrow,
-        note: _noteController.text.trim(),
-        date: _selectedDate,
-      );
-      Get.back();
-      Get.snackbar('Success', 'Borrow updated successfully');
-      return;
+    setState(() => _saving = true);
+    try {
+      if (_isEdit && _editingId != null) {
+        await controller.updateEntry(
+          id: _editingId!,
+          personName: _nameController.text.trim(),
+          amount: amount,
+          accountId: _accountId,
+          type: LendBorrowController.typeBorrow,
+          note: _noteController.text.trim(),
+          date: _selectedDate,
+        );
+      } else {
+        await controller.addEntry(
+          personName: _nameController.text.trim(),
+          amount: amount,
+          accountId: _accountId,
+          type: LendBorrowController.typeBorrow,
+          note: _noteController.text.trim(),
+          date: _selectedDate,
+        );
+      }
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context);
+        Get.snackbar(
+          'Success',
+          _isEdit ? 'Borrow updated successfully' : 'Borrow added successfully',
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is ArgumentError
+                  ? error.message.toString()
+                  : 'Could not save borrow. Please try again.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-
-    controller.addEntry(
-      personName: _nameController.text.trim(),
-      amount: amount,
-      accountId: _accountId,
-      type: LendBorrowController.typeBorrow,
-      note: _noteController.text.trim(),
-      date: _selectedDate,
-    );
-
-    Get.back();
-    Get.snackbar('Success', 'Borrow added successfully');
   }
 }

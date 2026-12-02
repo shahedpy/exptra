@@ -126,22 +126,43 @@ class AccountingRepository {
     String? note,
     required DateTime date,
   }) async {
-    if (fromId == toId || amount <= 0 || fee < 0) {
+    if (fromId == toId ||
+        !(amount * 100).isFinite ||
+        Money.cents(amount) <= 0 ||
+        !(fee * 100).isFinite ||
+        fee < 0) {
       throw ArgumentError('Invalid transfer');
     }
-    await db
-        .into(db.accountTransfers)
-        .insert(
-          AccountTransfersCompanion.insert(
-            id: _uuid.v4(),
-            fromAccountId: fromId,
-            toAccountId: toId,
-            amount: Money.normalize(amount),
-            fee: Value(Money.normalize(fee)),
-            note: Value(note),
-            transferDate: date,
-          ),
-        );
+    await db.transaction(() async {
+      final accounts =
+          await (db.select(db.accounts)..where(
+                (a) =>
+                    a.id.isIn([fromId, toId]) &
+                    a.isDeleted.equals(false) &
+                    a.isArchived.equals(false),
+              ))
+              .get();
+      if (accounts.length != 2) {
+        throw ArgumentError('Choose two active accounts');
+      }
+      final endOfDay = DateTime(date.year, date.month, date.day + 1);
+      if (accounts.any((a) => !a.openingBalanceDate.isBefore(endOfDay))) {
+        throw ArgumentError('Choose a date on or after both accounts opened');
+      }
+      await db
+          .into(db.accountTransfers)
+          .insert(
+            AccountTransfersCompanion.insert(
+              id: _uuid.v4(),
+              fromAccountId: fromId,
+              toAccountId: toId,
+              amount: Money.normalize(amount),
+              fee: Value(Money.normalize(fee)),
+              note: Value(note),
+              transferDate: date,
+            ),
+          );
+    });
   }
 
   Future<void> repayLend({
@@ -269,25 +290,28 @@ class AccountingRepository {
 
   Future<void> adjustSnapshot(AccountBalanceSnapshot snapshot) async {
     if (snapshot.isDeleted || Money.cents(snapshot.difference) == 0) return;
-    final existing =
-        await (db.select(db.balanceAdjustments)..where(
-              (t) =>
-                  t.snapshotId.equals(snapshot.id) & t.isDeleted.equals(false),
-            ))
-            .getSingleOrNull();
-    if (existing != null) throw StateError('Snapshot already adjusted');
-    await db
-        .into(db.balanceAdjustments)
-        .insert(
-          BalanceAdjustmentsCompanion.insert(
-            id: _uuid.v4(),
-            accountId: snapshot.accountId,
-            snapshotId: Value(snapshot.id),
-            date: snapshot.date,
-            amount: Money.normalize(snapshot.difference),
-            note: Value('Reconciliation adjustment'),
-          ),
-        );
+    await db.transaction(() async {
+      final existing =
+          await (db.select(db.balanceAdjustments)..where(
+                (t) =>
+                    t.snapshotId.equals(snapshot.id) &
+                    t.isDeleted.equals(false),
+              ))
+              .getSingleOrNull();
+      if (existing != null) throw StateError('Snapshot already adjusted');
+      await db
+          .into(db.balanceAdjustments)
+          .insert(
+            BalanceAdjustmentsCompanion.insert(
+              id: _uuid.v4(),
+              accountId: snapshot.accountId,
+              snapshotId: Value(snapshot.id),
+              date: snapshot.date,
+              amount: Money.normalize(snapshot.difference),
+              note: Value('Reconciliation adjustment'),
+            ),
+          );
+    });
   }
 
   Future<List<AccountBalanceSnapshot>> snapshots(String accountId) =>

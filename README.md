@@ -55,9 +55,9 @@ Download the Android APK from the [latest release](https://github.com/shahedpy/e
 
 ### Backup & Restore
 
-- Export a `.exptra` file and share it using your device's share sheet. Restore from a selected file after confirming replacement of current local data.
+- Export a `.exptra` file and share it using your device's share sheet. Before restoring, review the filename, export date (when available), account count, and transaction count. Confirm to replace current local data.
 - Use **More → Data → Clear all data** to start over on this device. The confirmation offers a backup shortcut, and clearing data restores the standard account types.
-- Current backup format **version 3** includes accounts, banks, transfers, balance snapshots, adjustments, repayments, and the original transaction data. Version 1 and 2 backups can still be restored.
+- Current backup format **version 4** includes managed account types, accounts, banks, transfers, balance snapshots, adjustments, repayments, and the original transaction data. Version 1, 2, and 3 backups can still be restored.
 
 ## Screenshots
 
@@ -145,7 +145,7 @@ dart run build_runner build --delete-conflicting-outputs
 
 - Drift stores data locally in SQLite. Records have soft-delete flags, and account links on older income, expense, lend, and borrow entries are nullable.
 - BDT (৳) is the default currency. Existing monetary columns remain SQLite `REAL` for compatibility; the `Money` helper rounds values to integer poisha for calculations and normalizes new writes to two decimals.
-- Database **schema version 3** migrates older installations: version 2 added accounts and accounting records; version 3 added the bank list. The `.exptra` backup format is also version 3 and accepts version 1 and 2 files.
+- Existing installations migrate to **database schema version 4**. Version 2 introduced accounts and accounting records, version 3 added the bank list, and version 4 added managed account types.
 
 ### Upgrading Existing Data
 
