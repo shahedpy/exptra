@@ -90,95 +90,123 @@ class _IncomeSourcePageState extends State<IncomeSourcePage> {
     required bool isEdit,
     IncomeSource? source,
   }) {
+    final formKey = GlobalKey<FormState>();
     final colors = {...ColorHelper.swatches, _selectedColor};
     showDialog(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: Text(title),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: _nameController,
-                  decoration: InputDecoration(
-                    labelText: 'Source Name',
-                    hintText: 'e.g., Salary, Freelance',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(
-                        AppConstants.defaultBorderRadius,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppConstants.defaultPadding),
-                const Text('Color'),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: colors.map((color) {
-                    final isSelected =
-                        _selectedColor.toARGB32() == color.toARGB32();
-                    return GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _selectedColor = color;
-                        });
-                      },
-                      child: Container(
-                        width: 50,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color: color,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: isSelected
-                                ? Theme.of(context).colorScheme.onSurface
-                                : Theme.of(context).colorScheme.outline,
-                            width: isSelected ? 3 : 1,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) {
+          void submit() {
+            if (!formKey.currentState!.validate()) return;
+            final name = _nameController.text.trim();
+            if (isEdit && source != null) {
+              controller.updateIncomeSource(
+                id: source.id,
+                name: name,
+                color: ColorHelper.getColorAsInt(_selectedColor),
+              );
+            } else {
+              controller.addIncomeSource(
+                name: name,
+                color: ColorHelper.getColorAsInt(_selectedColor),
+              );
+            }
+            Navigator.pop(dialogContext);
+          }
+
+          return AlertDialog(
+            title: Text(title),
+            content: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextFormField(
+                      controller: _nameController,
+                      autofocus: true,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: InputDecoration(
+                        labelText: 'Source Name',
+                        hintText: 'e.g., Salary, Freelance',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(
+                            AppConstants.defaultBorderRadius,
                           ),
                         ),
                       ),
-                    );
-                  }).toList(),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'Source name is required'
+                          : null,
+                      onFieldSubmitted: (_) => submit(),
+                    ),
+                    const SizedBox(height: AppConstants.defaultPadding),
+                    Text(
+                      'Color',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: colors.map((color) {
+                        final isSelected =
+                            _selectedColor.toARGB32() == color.toARGB32();
+                        return Semantics(
+                          button: true,
+                          selected: isSelected,
+                          label: 'Select color',
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(24),
+                            onTap: () {
+                              setState(() {
+                                _selectedColor = color;
+                              });
+                            },
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: color,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: isSelected
+                                      ? Theme.of(context).colorScheme.onSurface
+                                      : Theme.of(context).colorScheme.outline,
+                                  width: isSelected ? 3 : 1,
+                                ),
+                              ),
+                              child: isSelected
+                                  ? Icon(
+                                      Icons.check_rounded,
+                                      size: 20,
+                                      color: ColorHelper.getContrastColor(
+                                        color,
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final name = _nameController.text.trim();
-                if (name.isEmpty) {
-                  Get.snackbar('Error', 'Source name is required');
-                  return;
-                }
-
-                if (isEdit && source != null) {
-                  controller.updateIncomeSource(
-                    id: source.id,
-                    name: name,
-                    color: ColorHelper.getColorAsInt(_selectedColor),
-                  );
-                } else {
-                  controller.addIncomeSource(
-                    name: name,
-                    color: ColorHelper.getColorAsInt(_selectedColor),
-                  );
-                }
-
-                Navigator.pop(context);
-              },
-              child: Text(isEdit ? 'Update' : 'Add'),
-            ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: submit,
+                child: Text(isEdit ? 'Update' : 'Add'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

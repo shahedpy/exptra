@@ -17,6 +17,14 @@ class IncomeExpensePage extends StatefulWidget {
 
 class _IncomeExpensePageState extends State<IncomeExpensePage> {
   int filter = 0;
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +34,7 @@ class _IncomeExpensePageState extends State<IncomeExpensePage> {
     final categories = Get.find<ExpenseCategoryController>();
     final accounts = Get.find<AccountController>();
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Income / Expense')),
       body: Obx(() {
@@ -70,9 +79,15 @@ class _IncomeExpensePageState extends State<IncomeExpensePage> {
               accountId: x.accountId,
             ),
         ]..sort((a, b) => b.date.compareTo(a.date));
-        final visible = entries
-            .where((e) => filter == 0 || e.income == (filter == 1))
-            .toList();
+        final q = _query.trim().toLowerCase();
+        final visible = entries.where((e) {
+          if (filter != 0 && e.income != (filter == 1)) return false;
+          if (q.isEmpty) return true;
+          final account = _accountName(accounts, e.accountId).toLowerCase();
+          return e.title.toLowerCase().contains(q) ||
+              (e.note?.toLowerCase().contains(q) ?? false) ||
+              account.contains(q);
+        }).toList();
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
@@ -85,6 +100,7 @@ class _IncomeExpensePageState extends State<IncomeExpensePage> {
                     label: 'Income',
                     amount: monthIncome,
                     icon: Icons.add_circle_outline_rounded,
+                    color: scheme.primary,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -93,6 +109,7 @@ class _IncomeExpensePageState extends State<IncomeExpensePage> {
                     label: 'Expense',
                     amount: monthExpense,
                     icon: Icons.remove_circle_outline_rounded,
+                    color: scheme.error,
                   ),
                 ),
               ],
@@ -106,7 +123,7 @@ class _IncomeExpensePageState extends State<IncomeExpensePage> {
                     child: Text(
                       'Net Cash Flow',
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -134,9 +151,31 @@ class _IncomeExpensePageState extends State<IncomeExpensePage> {
             ),
             const SizedBox(height: 20),
             const AppSectionTitle('Recent Transactions'),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
+            if (entries.isNotEmpty) ...[
+              TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  hintText: 'Search transactions',
+                  suffixIcon: _query.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                          icon: const Icon(Icons.close_rounded),
+                        )
+                      : null,
+                ),
+                onChanged: (v) => setState(() => _query = v),
+              ),
+              const SizedBox(height: 8),
+            ],
             Wrap(
               spacing: 6,
+              runSpacing: 6,
               children: [
                 for (final (index, label) in [
                   (0, 'All'),
@@ -152,13 +191,23 @@ class _IncomeExpensePageState extends State<IncomeExpensePage> {
                   ),
               ],
             ),
+            if (visible.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Tap to edit. Touch and hold to delete.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             if (visible.isEmpty)
               AppEmptyState(
+                icon: Icons.receipt_long_outlined,
                 title: 'No transactions in this view',
                 message: entries.isEmpty
                     ? 'Add income or an expense to start tracking cash flow.'
-                    : 'Try another filter.',
+                    : 'Try another filter or search.',
                 actionLabel: entries.isEmpty ? 'Add Income' : null,
                 onAction: entries.isEmpty
                     ? () => Get.toNamed(AppRoutes.addIncome)
@@ -166,12 +215,12 @@ class _IncomeExpensePageState extends State<IncomeExpensePage> {
               ),
             for (final e in visible)
               Padding(
-                padding: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: Card(
-                  color: theme.colorScheme.surfaceContainerLow,
+                  color: scheme.surfaceContainerLow,
                   elevation: 0,
+                  clipBehavior: Clip.antiAlias,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
                     onTap: () => _edit(e, income, expense),
                     onLongPress: () => _delete(e, income, expense),
                     child: Padding(
@@ -183,14 +232,17 @@ class _IncomeExpensePageState extends State<IncomeExpensePage> {
                         children: [
                           CircleAvatar(
                             radius: 18,
-                            backgroundColor:
-                                theme.colorScheme.secondaryContainer,
+                            backgroundColor: e.income
+                                ? scheme.primaryContainer
+                                : scheme.errorContainer,
                             child: Icon(
                               e.income
                                   ? Icons.add_rounded
                                   : Icons.remove_rounded,
                               size: 18,
-                              color: theme.colorScheme.onSecondaryContainer,
+                              color: e.income
+                                  ? scheme.onPrimaryContainer
+                                  : scheme.onErrorContainer,
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -204,20 +256,24 @@ class _IncomeExpensePageState extends State<IncomeExpensePage> {
                                       : e.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleSmall,
-                                ),
-                                Text(
-                                  '${e.title} • ${_accountName(accounts, e.accountId)}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                                 Text(
-                                  DateHelper.formatDate(e.date),
+                                  e.note?.isNotEmpty == true
+                                      ? '${e.title} • ${_accountName(accounts, e.accountId)}'
+                                      : _accountName(accounts, e.accountId),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                Text(
+                                  DateHelper.getRelativeDate(e.date),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
                                   ),
                                 ),
                               ],
@@ -229,6 +285,7 @@ class _IncomeExpensePageState extends State<IncomeExpensePage> {
                               '${e.income ? '+' : '−'}${CurrencyHelper.formatAmount(e.amount)}',
                               style: theme.textTheme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.w600,
+                                color: e.income ? scheme.primary : scheme.error,
                               ),
                             ),
                           ),
@@ -299,10 +356,12 @@ class _Metric extends StatelessWidget {
   final String label;
   final double amount;
   final IconData icon;
+  final Color color;
   const _Metric({
     required this.label,
     required this.amount,
     required this.icon,
+    required this.color,
   });
   @override
   Widget build(BuildContext context) {
@@ -317,7 +376,7 @@ class _Metric extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(icon, size: 18, color: theme.colorScheme.onSurfaceVariant),
+                Icon(icon, size: 18, color: color),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(

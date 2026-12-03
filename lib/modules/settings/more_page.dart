@@ -73,21 +73,27 @@ class _MorePageState extends State<MorePage> {
               Icons.backup_outlined,
               'Backup data',
               'Export your EXPTRA data',
-              _dataActionInProgress ? null : () => _runDataAction(_backupData),
+              _dataActionInProgress
+                  ? null
+                  : () => _runDataAction(_backupData),
             ),
             _item(
               context,
               Icons.restore_outlined,
               'Restore data',
               'Import a saved backup',
-              _dataActionInProgress ? null : () => _runDataAction(_restoreData),
+              _dataActionInProgress
+                  ? null
+                  : () => _runDataAction(_restoreData),
             ),
             _item(
               context,
               Icons.delete_outline_rounded,
               'Clear all data',
               'Start over on this device',
-              _dataActionInProgress ? null : () => _runDataAction(_clearData),
+              _dataActionInProgress
+                  ? null
+                  : () => _runDataAction(_clearData),
               destructive: true,
             ),
           ]),
@@ -102,6 +108,7 @@ class _MorePageState extends State<MorePage> {
           Card(
             color: theme.colorScheme.surfaceContainerLow,
             elevation: 0,
+            clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
                 const ListTile(
@@ -143,6 +150,7 @@ class _MorePageState extends State<MorePage> {
         Card(
           color: theme.colorScheme.surfaceContainerLow,
           elevation: 0,
+          clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
               for (var i = 0; i < items.length; i++) ...[

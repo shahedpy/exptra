@@ -26,19 +26,56 @@ class LendBorrowPage extends StatefulWidget {
 
 class _LendBorrowPageState extends State<LendBorrowPage> {
   late int _selectedIndex; // 0 = All, 1 = Lend, 2 = Borrow
+  late bool _outstandingOnly;
+  bool _showSearch = false;
+  final _searchController = TextEditingController();
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
     _selectedIndex = widget.initialIndex;
+    _outstandingOnly = widget.outstandingOnly;
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final controller = Get.find<LendBorrowController>();
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Lend & Borrow')),
+      appBar: AppBar(
+        title: const Text('Lend & Borrow'),
+        actions: [
+          Obx(() {
+            final hasAny =
+                controller.lends.isNotEmpty || controller.borrows.isNotEmpty;
+            if (!hasAny) return const SizedBox.shrink();
+            return IconButton(
+              tooltip: _showSearch ? 'Hide search' : 'Search people or notes',
+              icon: Icon(
+                _showSearch ? Icons.search_off_rounded : Icons.search_rounded,
+              ),
+              onPressed: () {
+                setState(() {
+                  _showSearch = !_showSearch;
+                  if (!_showSearch) {
+                    _searchController.clear();
+                    _query = '';
+                  }
+                });
+              },
+            );
+          }),
+        ],
+      ),
       body: Column(
         children: [
           Obx(() {
@@ -66,6 +103,7 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                           label: 'To Receive',
                           amount: receive,
                           icon: Icons.call_received_rounded,
+                          iconColor: scheme.primary,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -74,6 +112,7 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                           label: 'To Pay',
                           amount: pay,
                           icon: Icons.call_made_rounded,
+                          iconColor: scheme.error,
                         ),
                       ),
                     ],
@@ -87,26 +126,49 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                     secondIcon: Icons.add_rounded,
                     onSecond: () => Get.toNamed(AppRoutes.addBorrow),
                   ),
+                  if (_showSearch) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _searchController,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        hintText: 'Search person or note',
+                        suffixIcon: _query.isNotEmpty
+                            ? IconButton(
+                                tooltip: 'Clear search',
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _query = '');
+                                },
+                                icon: const Icon(Icons.close_rounded),
+                              )
+                            : null,
+                      ),
+                      onChanged: (v) => setState(() => _query = v),
+                    ),
+                  ],
                 ],
               ),
             );
           }),
-          // Button Segment
+          // Filter chips
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.defaultPadding,
-              vertical: 12,
+            padding: const EdgeInsets.fromLTRB(
+              AppConstants.defaultPadding,
+              12,
+              AppConstants.defaultPadding,
+              4,
             ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
-                spacing: 6,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
                 children: [
                   for (final (index, label) in [
                     (0, 'All'),
                     (1, 'To Receive'),
                     (2, 'To Pay'),
-                  ])
+                  ]) ...[
                     ChoiceChip(
                       label: Text(label),
                       selected: _selectedIndex == index,
@@ -114,6 +176,14 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                       visualDensity: VisualDensity.compact,
                       onSelected: (_) => setState(() => _selectedIndex = index),
                     ),
+                    const SizedBox(width: 6),
+                  ],
+                  FilterChip(
+                    label: const Text('Outstanding only'),
+                    selected: _outstandingOnly,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (v) => setState(() => _outstandingOnly = v),
+                  ),
                 ],
               ),
             ),
@@ -122,49 +192,40 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
           // Content
           Expanded(
             child: Obx(() {
-              final lends = controller.lends
-                  .where(
-                    (entry) =>
-                        !widget.outstandingOnly ||
-                        (controller.outstandingLends[entry.id] ??
-                                Money.cents(entry.amount)) >
-                            0,
-                  )
-                  .toList();
-              final borrows = controller.borrows
-                  .where(
-                    (entry) =>
-                        !widget.outstandingOnly ||
-                        (controller.outstandingBorrows[entry.id] ??
-                                Money.cents(entry.amount)) >
-                            0,
-                  )
-                  .toList();
-              final allEmpty = lends.isEmpty && borrows.isEmpty;
+              final q = _query.trim().toLowerCase();
+              final outstandingLends = Map<String, int>.from(
+                controller.outstandingLends,
+              );
+              final outstandingBorrows = Map<String, int>.from(
+                controller.outstandingBorrows,
+              );
+              final lends = controller.lends.where((entry) {
+                if (_outstandingOnly &&
+                    (outstandingLends[entry.id] ?? Money.cents(entry.amount)) <=
+                        0) {
+                  return false;
+                }
+                if (q.isEmpty) return true;
+                return entry.personName.toLowerCase().contains(q) ||
+                    (entry.note?.toLowerCase().contains(q) ?? false);
+              }).toList();
+              final borrows = controller.borrows.where((entry) {
+                if (_outstandingOnly &&
+                    (outstandingBorrows[entry.id] ??
+                            Money.cents(entry.amount)) <=
+                        0) {
+                  return false;
+                }
+                if (q.isEmpty) return true;
+                return entry.personName.toLowerCase().contains(q) ||
+                    (entry.note?.toLowerCase().contains(q) ?? false);
+              }).toList();
 
-              if (allEmpty) {
-                final showBorrow = _selectedIndex == 2;
-                return ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    AppEmptyState(
-                      title: widget.outstandingOnly
-                          ? 'No outstanding balances'
-                          : 'No lend or borrow records',
-                      message:
-                          'Record money you lend or borrow to track repayments.',
-                      actionLabel: showBorrow ? 'Add Borrow' : 'Add Lend',
-                      onAction: () => Get.toNamed(
-                        showBorrow ? AppRoutes.addBorrow : AppRoutes.addLend,
-                      ),
-                    ),
-                  ],
-                );
-              }
-
-              if (_selectedIndex == 0) {
-                // All - combine both lists
-                final all = <dynamic>[...lends, ...borrows]
+              final items = switch (_selectedIndex) {
+                1 => [...lends]..sort((a, b) => b.lendDate.compareTo(a.lendDate)),
+                2 => [...borrows]
+                  ..sort((a, b) => b.borrowDate.compareTo(a.borrowDate)),
+                _ => <dynamic>[...lends, ...borrows]
                   ..sort((a, b) {
                     final aDate = a is Lend
                         ? a.lendDate
@@ -173,53 +234,78 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                         ? b.lendDate
                         : (b as Borrow).borrowDate;
                     return bDate.compareTo(aDate);
-                  });
-                return ListView.builder(
-                  padding: const EdgeInsets.all(AppConstants.defaultPadding),
-                  itemCount: all.length,
-                  itemBuilder: (_, index) =>
-                      _buildEntryTile(controller, all[index]),
-                );
-              }
+                  }),
+              };
 
-              if (_selectedIndex == 1) {
-                final lendList = [...lends]
-                  ..sort((a, b) => b.lendDate.compareTo(a.lendDate));
-
-                if (lendList.isEmpty) {
-                  return Center(
-                    child: Text(
-                      'No lend entries yet',
-                      style: TextStyle(color: Colors.grey.shade600),
+              if (items.isEmpty) {
+                final showBorrow = _selectedIndex == 2;
+                final hasUnfilteredData =
+                    controller.lends.isNotEmpty || controller.borrows.isNotEmpty;
+                return ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    AppEmptyState(
+                      icon: Icons.sync_alt_rounded,
+                      title: _outstandingOnly
+                          ? 'No outstanding balances'
+                          : q.isNotEmpty
+                          ? 'No matching entries'
+                          : _selectedIndex == 1
+                          ? 'No lend entries yet'
+                          : _selectedIndex == 2
+                          ? 'No borrow entries yet'
+                          : 'No lend or borrow records',
+                      message: _outstandingOnly && hasUnfilteredData
+                          ? 'All balances in this view have been settled.'
+                          : q.isNotEmpty
+                          ? 'Try another name or note.'
+                          : 'Record money you lend or borrow to track repayments.',
+                      actionLabel: _outstandingOnly && hasUnfilteredData
+                          ? 'Show all records'
+                          : q.isNotEmpty
+                          ? null
+                          : (showBorrow ? 'Add Borrow' : 'Add Lend'),
+                      onAction: _outstandingOnly && hasUnfilteredData
+                          ? () => setState(() => _outstandingOnly = false)
+                          : q.isNotEmpty
+                          ? null
+                          : () => Get.toNamed(
+                              showBorrow
+                                  ? AppRoutes.addBorrow
+                                  : AppRoutes.addLend,
+                            ),
                     ),
-                  );
-                }
-
-                return ListView.builder(
-                  padding: const EdgeInsets.all(AppConstants.defaultPadding),
-                  itemCount: lendList.length,
-                  itemBuilder: (_, index) =>
-                      _buildEntryTile(controller, lendList[index]),
-                );
-              }
-
-              final borrowList = [...borrows]
-                ..sort((a, b) => b.borrowDate.compareTo(a.borrowDate));
-
-              if (borrowList.isEmpty) {
-                return Center(
-                  child: Text(
-                    'No borrow entries yet',
-                    style: TextStyle(color: Colors.grey.shade600),
-                  ),
+                  ],
                 );
               }
 
               return ListView.builder(
-                padding: const EdgeInsets.all(AppConstants.defaultPadding),
-                itemCount: borrowList.length,
-                itemBuilder: (_, index) =>
-                    _buildEntryTile(controller, borrowList[index]),
+                padding: const EdgeInsets.fromLTRB(
+                  AppConstants.defaultPadding,
+                  6,
+                  AppConstants.defaultPadding,
+                  24,
+                ),
+                itemCount: items.length + 1,
+                itemBuilder: (_, index) {
+                  if (index == items.length) {
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Tap to edit. Touch and hold to delete.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    );
+                  }
+                  return _buildEntryTile(
+                    controller,
+                    items[index],
+                    outstandingLends: outstandingLends,
+                    outstandingBorrows: outstandingBorrows,
+                  );
+                },
               );
             }),
           ),
@@ -228,7 +314,12 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
     );
   }
 
-  Widget _buildEntryTile(LendBorrowController controller, dynamic entry) {
+  Widget _buildEntryTile(
+    LendBorrowController controller,
+    dynamic entry, {
+    required Map<String, int> outstandingLends,
+    required Map<String, int> outstandingBorrows,
+  }) {
     final isLend = entry is Lend;
     final String id = entry.id;
     final String personName = entry.personName;
@@ -236,18 +327,20 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
     final String? note = entry.note;
     final String? accountId = entry.accountId;
     final DateTime date = isLend ? entry.lendDate : entry.borrowDate;
+    final totalCents = Money.cents(amount);
     final outstanding = isLend
-        ? controller.outstandingLends[id] ?? Money.cents(amount)
-        : controller.outstandingBorrows[id] ?? Money.cents(amount);
+        ? outstandingLends[id] ?? totalCents
+        : outstandingBorrows[id] ?? totalCents;
     final type = isLend
         ? LendBorrowController.typeLend
         : LendBorrowController.typeBorrow;
     final status = outstanding == 0
         ? 'Paid'
-        : outstanding < Money.cents(amount)
+        : outstanding < totalCents
         ? 'Partial'
         : 'Outstanding';
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final account = accountId == null
         ? null
         : Get.find<AccountController>().accounts
@@ -256,13 +349,16 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
     final accountName = account == null
         ? 'Unassigned account'
         : '${account.institutionName.isEmpty ? '' : '${account.institutionName} '}${account.name}';
+    final progress = totalCents > 0
+        ? ((totalCents - outstanding) / totalCents).clamp(0.0, 1.0)
+        : 0.0;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Card(
-        color: theme.colorScheme.surfaceContainerLow,
+        color: scheme.surfaceContainerLow,
         elevation: 0,
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
           onTap: () => Get.toNamed(
             isLend ? AppRoutes.addLend : AppRoutes.addBorrow,
             arguments: entry,
@@ -275,13 +371,17 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
               children: [
                 CircleAvatar(
                   radius: 18,
-                  backgroundColor: theme.colorScheme.secondaryContainer,
+                  backgroundColor: isLend
+                      ? scheme.primaryContainer
+                      : scheme.errorContainer,
                   child: Icon(
                     isLend
                         ? Icons.call_made_rounded
                         : Icons.call_received_rounded,
                     size: 18,
-                    color: theme.colorScheme.onSecondaryContainer,
+                    color: isLend
+                        ? scheme.onPrimaryContainer
+                        : scheme.onErrorContainer,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -293,12 +393,17 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                         personName,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       Text(
                         '${isLend ? 'Lend' : 'Borrow'} • $status',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                          color: outstanding == 0
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                          fontWeight: outstanding == 0 ? FontWeight.w600 : null,
                         ),
                       ),
                       Text(
@@ -306,16 +411,24 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
-                      if (outstanding < Money.cents(amount) && outstanding > 0)
+                      if (outstanding < totalCents && outstanding > 0) ...[
+                        const SizedBox(height: 4),
+                        LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 5,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        const SizedBox(height: 2),
                         Text(
                           'Original ${CurrencyHelper.formatAmount(amount)}',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
+                      ],
                       if (note?.isNotEmpty == true)
                         Text(
                           note!,
@@ -324,9 +437,9 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                           style: theme.textTheme.bodySmall,
                         ),
                       Text(
-                        DateHelper.formatDate(date),
+                        DateHelper.getRelativeDate(date),
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -427,9 +540,13 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
             key: formKey,
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
                   'Outstanding: ${CurrencyHelper.formatAmount(Money.bdt(outstanding))}',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 AccountSelector(
@@ -462,9 +579,10 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                     return null;
                   },
                 ),
-                ListTile(
-                  title: Text(DateHelper.formatDate(date)),
-                  trailing: const Icon(Icons.calendar_today),
+                const SizedBox(height: 12),
+                AppDateField(
+                  label: 'Repayment Date',
+                  date: date,
                   onTap: () async {
                     final picked = await showDatePicker(
                       context: context,
@@ -480,7 +598,7 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel'),
             ),
             Obx(
@@ -488,7 +606,7 @@ class _LendBorrowPageState extends State<LendBorrowPage> {
                 onPressed: accounts.activeAccounts.any((a) => a.id == accountId)
                     ? () {
                         if (formKey.currentState!.validate()) {
-                          Navigator.pop(context, true);
+                          Navigator.pop(dialogContext, true);
                         }
                       }
                     : null,
@@ -528,10 +646,12 @@ class _BalanceCard extends StatelessWidget {
   final String label;
   final int amount;
   final IconData icon;
+  final Color iconColor;
   const _BalanceCard({
     required this.label,
     required this.amount,
     required this.icon,
+    required this.iconColor,
   });
   @override
   Widget build(BuildContext context) {
@@ -546,7 +666,7 @@ class _BalanceCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(icon, size: 18, color: theme.colorScheme.onSurfaceVariant),
+                Icon(icon, size: 18, color: iconColor),
                 const SizedBox(width: 5),
                 Flexible(
                   child: Text(

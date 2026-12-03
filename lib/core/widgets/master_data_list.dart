@@ -138,12 +138,14 @@ class _MasterDataListState<T> extends State<MasterDataList<T>>
 
     final emptyState = widget.items.isEmpty
         ? AppEmptyState(
+            icon: widget.icon,
             title: 'No ${widget.title.toLowerCase()} yet',
             message: widget.emptyMessage,
             actionLabel: gestureActions ? null : addLabel,
             onAction: gestureActions ? null : widget.onAdd,
           )
         : const AppEmptyState(
+            icon: Icons.search_off_rounded,
             title: 'No matches',
             message: 'Try another search.',
           );
@@ -157,8 +159,8 @@ class _MasterDataListState<T> extends State<MasterDataList<T>>
             controller: _searchController,
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search_rounded),
-              hintText: 'Search',
-              suffixIcon: gestureActions && searchText.isNotEmpty
+              hintText: 'Search ${widget.title.toLowerCase()}',
+              suffixIcon: searchText.isNotEmpty
                   ? IconButton(
                       tooltip: 'Clear search',
                       onPressed: () => setState(_searchController.clear),
@@ -181,7 +183,7 @@ class _MasterDataListState<T> extends State<MasterDataList<T>>
             const SizedBox(height: 16),
           ] else if (!widget.loading && visible.isNotEmpty) ...[
             Text(
-              'Tap to edit. Touch and hold to delete.',
+              'Tap to edit, drag to reorder, or touch and hold to delete.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),

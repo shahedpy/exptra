@@ -9,6 +9,7 @@ import 'package:exptra/modules/accounts/financial_history_page.dart';
 import 'package:exptra/modules/accounts/transfer_page.dart';
 import 'package:exptra/modules/account_type/account_type_controller.dart';
 import 'package:exptra/modules/reports/report_page.dart';
+import 'package:exptra/modules/income_expense/expense_controller.dart';
 import 'package:exptra/modules/lend_borrow/lend_borrow_controller.dart';
 import 'package:exptra/modules/settings/more_page.dart';
 import 'package:exptra/data/repositories/accounting_repository.dart';
@@ -974,5 +975,132 @@ void main() {
       5000000,
     );
     expect(find.text('Lend • Partial'), findsOneWidget);
+  });
+
+  testWidgets('dashboard quick add fab opens new transaction sheet', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Add transaction'));
+    await tester.pumpAndSettle();
+
+    final sheet = find.byType(BottomSheet);
+    expect(
+      find.descendant(of: sheet, matching: find.text('New Transaction')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('Add Expense')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('Add Income')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('Transfer Money')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.text('Transfer Money')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(TransferPage), findsOneWidget);
+  });
+
+  testWidgets('income expense search filters and clears results', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await _createSampleCategories(db);
+    final categories = await ExpenseCategoryRepository(db).getAllCategories();
+    final food = categories.firstWhere((c) => c.name == 'Food');
+    final transport = categories.firstWhere((c) => c.name == 'Transport');
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    final expenseController = Get.find<ExpenseController>();
+    await expenseController.addExpense(
+      categoryId: food.id,
+      amount: 250,
+      note: 'Lunch biryani',
+      date: DateTime(2026, 4, 2),
+    );
+    await expenseController.addExpense(
+      categoryId: transport.id,
+      amount: 80,
+      note: 'Bus fare',
+      date: DateTime(2026, 4, 1),
+    );
+
+    await tester.tap(find.text('Inc/Exp').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lunch biryani'), findsOneWidget);
+    expect(find.text('Bus fare'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'biryani');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lunch biryani'), findsOneWidget);
+    expect(find.text('Bus fare'), findsNothing);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lunch biryani'), findsOneWidget);
+    expect(find.text('Bus fare'), findsOneWidget);
+  });
+
+  testWidgets('lend borrow outstanding filter shows empty reset action', (
+    tester,
+  ) async {
+    final accountId = await AccountingRepository(db).saveAccount(
+      institutionName: '',
+      name: 'Cash',
+      type: 'Cash',
+      openingBalance: 1000,
+      openingBalanceDate: DateTime.now(),
+    );
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    final lendBorrow = Get.find<LendBorrowController>();
+    await lendBorrow.addEntry(
+      personName: 'Tariq',
+      amount: 500,
+      type: LendBorrowController.typeLend,
+      accountId: accountId,
+      date: DateTime.now(),
+    );
+    final lend = (await db.select(db.lends).get()).single;
+    await lendBorrow.repay(
+      id: lend.id,
+      type: LendBorrowController.typeLend,
+      accountId: accountId,
+      amount: 500,
+      date: DateTime.now(),
+    );
+
+    await tester.tap(find.text('Len/Bor').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Tariq'), findsOneWidget);
+
+    await tester.tap(find.text('Outstanding only'));
+    await tester.pumpAndSettle();
+    expect(find.text('No outstanding balances'), findsOneWidget);
+    expect(find.text('Show all records'), findsOneWidget);
+
+    await tester.tap(find.text('Show all records'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tariq'), findsOneWidget);
   });
 }

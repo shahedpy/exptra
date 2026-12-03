@@ -58,7 +58,20 @@ class _AddIncomePageState extends State<AddIncomePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(_isEdit ? 'Edit Income' : 'Add Income')),
+    appBar: AppBar(
+      title: Text(_isEdit ? 'Edit Income' : 'Add Income'),
+      actions: [
+        if (_isEdit && _editingId != null)
+          IconButton(
+            tooltip: 'Delete income',
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: _saving ? null : _confirmDelete,
+          ),
+      ],
+    ),
     body: Form(
       key: _formKey,
       child: ListView(
@@ -111,7 +124,7 @@ class _AddIncomePageState extends State<AddIncomePage> {
               ],
             );
           }),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           AccountSelector(
             transactionDate: _selectedDate,
             value: _accountId,
@@ -123,6 +136,7 @@ class _AddIncomePageState extends State<AddIncomePage> {
           const SizedBox(height: 16),
           TextFormField(
             controller: _noteController,
+            textCapitalization: TextCapitalization.sentences,
             maxLines: 2,
             decoration: const InputDecoration(labelText: 'Note (optional)'),
             validator: ValidationHelper.validateNote,
@@ -133,13 +147,48 @@ class _AddIncomePageState extends State<AddIncomePage> {
             height: 48,
             child: FilledButton(
               onPressed: _saving ? null : _submitForm,
-              child: Text(_isEdit ? 'Update Income' : 'Save Income'),
+              child: Text(
+                _saving
+                    ? 'Saving…'
+                    : _isEdit
+                    ? 'Update Income'
+                    : 'Save Income',
+              ),
             ),
           ),
         ],
       ),
     ),
   );
+
+  Future<void> _confirmDelete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete income?'),
+        content: const Text('This income entry will be removed.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(
+              'Delete',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && _editingId != null) {
+      await incomeController.deleteIncome(_editingId!);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context);
+      }
+    }
+  }
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(

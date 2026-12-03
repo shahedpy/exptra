@@ -71,6 +71,17 @@ class _AccountTypeFormPageState extends State<AccountTypeFormPage> {
       title: Text(
         widget.type == null ? 'Add Account Type' : 'Edit Account Type',
       ),
+      actions: [
+        if (widget.type != null)
+          IconButton(
+            tooltip: 'Delete account type',
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: saving ? null : _confirmDelete,
+          ),
+      ],
     ),
     body: Form(
       key: formKey,
@@ -110,6 +121,9 @@ class _AccountTypeFormPageState extends State<AccountTypeFormPage> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Requires Bank / Institution'),
+            subtitle: const Text(
+              'Require selecting a bank when adding accounts of this type',
+            ),
             value: requiresInstitution,
             onChanged: (value) => setState(() => requiresInstitution = value),
           ),
@@ -131,4 +145,45 @@ class _AccountTypeFormPageState extends State<AccountTypeFormPage> {
       ),
     ),
   );
+
+  Future<void> _confirmDelete() async {
+    final type = widget.type;
+    if (type == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete account type?'),
+        content: Text(
+          '“${type.name}” will no longer appear when adding accounts.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(
+              'Delete',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final deleted = await Get.find<AccountTypeController>().delete(type);
+    if (!mounted) return;
+    if (deleted) {
+      Navigator.pop(context);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Account type is being used by one or more accounts and cannot be deleted.',
+          ),
+        ),
+      );
+    }
+  }
 }

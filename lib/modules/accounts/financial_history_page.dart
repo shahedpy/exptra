@@ -17,9 +17,38 @@ class _FinancialHistoryPageState extends State<FinancialHistoryPage> {
   String? accountId, institution, type, categoryId, sourceId, person;
   String query = '';
   DateTimeRange? range;
+  final searchController = TextEditingController();
   final min = TextEditingController(), max = TextEditingController();
   List<ExpenseCategory> categories = [];
   List<IncomeSource> sources = [];
+
+  bool get _hasActiveFilters =>
+      accountId != null ||
+      institution != null ||
+      type != null ||
+      categoryId != null ||
+      sourceId != null ||
+      person != null ||
+      min.text.isNotEmpty ||
+      max.text.isNotEmpty ||
+      range != null ||
+      query.isNotEmpty;
+
+  void _clearAllFilters() {
+    searchController.clear();
+    min.clear();
+    max.clear();
+    setState(() {
+      accountId = null;
+      institution = null;
+      type = null;
+      categoryId = null;
+      sourceId = null;
+      person = null;
+      range = null;
+      query = '';
+    });
+  }
 
   @override
   void initState() {
@@ -40,6 +69,7 @@ class _FinancialHistoryPageState extends State<FinancialHistoryPage> {
 
   @override
   void dispose() {
+    searchController.dispose();
     min.dispose();
     max.dispose();
     super.dispose();
@@ -70,10 +100,10 @@ class _FinancialHistoryPageState extends State<FinancialHistoryPage> {
       final lower = double.tryParse(min.text);
       final upper = double.tryParse(max.text);
       final filtered = rows.where((e) {
-        final a = accounts.firstWhere((a) => a.id == e.accountId);
+        final a = accounts.where((a) => a.id == e.accountId).firstOrNull;
         final absAmount = Money.bdt(e.amount.abs());
         return (accountId == null || e.accountId == accountId) &&
-            (institution == null || a.institutionName == institution) &&
+            (institution == null || a?.institutionName == institution) &&
             (type == null || e.type == type) &&
             (categoryId == null || e.categoryId == categoryId) &&
             (sourceId == null || e.sourceId == sourceId) &&
@@ -97,13 +127,25 @@ class _FinancialHistoryPageState extends State<FinancialHistoryPage> {
                     .toLowerCase()
                     .contains(query.toLowerCase()));
       }).toList()..sort((a, b) => b.date.compareTo(a.date));
+      final scheme = Theme.of(context).colorScheme;
       return ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           TextField(
-            decoration: const InputDecoration(
+            controller: searchController,
+            decoration: InputDecoration(
               labelText: 'Search note or text',
-              prefixIcon: Icon(Icons.search),
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: query.isNotEmpty
+                  ? IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        searchController.clear();
+                        setState(() => query = '');
+                      },
+                      icon: const Icon(Icons.close_rounded),
+                    )
+                  : null,
             ),
             onChanged: (v) => setState(() => query = v),
           ),
@@ -183,7 +225,7 @@ class _FinancialHistoryPageState extends State<FinancialHistoryPage> {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: _selectDateRange,
-                  icon: const Icon(Icons.date_range),
+                  icon: const Icon(Icons.date_range_outlined),
                   label: Text(
                     range == null
                         ? 'Date range'
@@ -196,30 +238,67 @@ class _FinancialHistoryPageState extends State<FinancialHistoryPage> {
                 IconButton(
                   tooltip: 'Clear date range',
                   onPressed: () => setState(() => range = null),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(Icons.close_rounded),
                 ),
             ],
           ),
           const SizedBox(height: 16),
-          if (filtered.isNotEmpty)
-            Text(
-              '${filtered.length} ${filtered.length == 1 ? 'transaction' : 'transactions'}',
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-          for (final e in filtered)
-            AppFinancialListRow(
-              title: e.title,
-              subtitle:
-                  '${DateHelper.formatDate(e.date)} • ${accounts.firstWhere((a) => a.id == e.accountId).name} • ${e.type}',
-              amount:
-                  '${e.amount >= 0 ? '+' : ''}${CurrencyHelper.formatAmount(Money.bdt(e.amount))}',
-              onTap: () =>
-                  Get.to(() => AccountDetailPage(accountId: e.accountId)),
-            ),
+          Row(
+            children: [
+              if (filtered.isNotEmpty)
+                Expanded(
+                  child: Text(
+                    '${filtered.length} ${filtered.length == 1 ? 'transaction' : 'transactions'}',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                )
+              else
+                const Spacer(),
+              if (_hasActiveFilters)
+                TextButton.icon(
+                  onPressed: _clearAllFilters,
+                  icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                  label: const Text('Clear filters'),
+                ),
+            ],
+          ),
           if (filtered.isEmpty)
             const AppEmptyState(
+              icon: Icons.search_off_rounded,
               title: 'No matching transactions',
               message: 'Try a different search or change the filters.',
+            )
+          else
+            Card(
+              color: scheme.surfaceContainerLow,
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < filtered.length; i++) ...[
+                      if (i > 0) const Divider(height: 1),
+                      AppFinancialListRow(
+                        title: filtered[i].title,
+                        subtitle:
+                            '${DateHelper.formatDate(filtered[i].date)} • ${accounts.where((a) => a.id == filtered[i].accountId).firstOrNull?.name ?? 'Account'} • ${filtered[i].type}',
+                        amount:
+                            '${filtered[i].amount >= 0 ? '+' : ''}${CurrencyHelper.formatAmount(Money.bdt(filtered[i].amount))}',
+                        amountColor: filtered[i].amount > 0
+                            ? scheme.primary
+                            : filtered[i].amount < 0
+                            ? scheme.error
+                            : null,
+                        onTap: () => Get.to(
+                          () => AccountDetailPage(
+                            accountId: filtered[i].accountId,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
         ],
       );
@@ -250,6 +329,7 @@ class _FinancialHistoryPageState extends State<FinancialHistoryPage> {
     List<(String, String)> values,
     ValueChanged<String?> onChanged,
   ) => DropdownButtonFormField<String>(
+    key: ValueKey('$label-$value'),
     initialValue: value,
     isExpanded: true,
     decoration: InputDecoration(labelText: label),

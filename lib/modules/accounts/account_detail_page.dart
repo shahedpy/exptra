@@ -72,21 +72,25 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     bool resolved(AccountBalanceSnapshot snapshot) => calc.adjustments.any(
       (a) => !a.isDeleted && a.snapshotId == snapshot.id,
     );
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Account Statement'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.edit),
+            icon: const Icon(Icons.edit_outlined),
             tooltip: 'Edit account',
             onPressed: () => Get.to(() => AccountFormPage(account: account)),
           ),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           Card(
+            color: scheme.primaryContainer,
+            elevation: 0,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -94,7 +98,10 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 children: [
                   Text(
                     account.name,
-                    style: Theme.of(context).textTheme.titleLarge,
+                    style: textTheme.titleLarge?.copyWith(
+                      color: scheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   Text(
                     [
@@ -103,45 +110,67 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                       calc.typeNameOf(account),
                       account.currency,
                     ].join(' • '),
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: scheme.onPrimaryContainer.withValues(alpha: 0.85),
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Text(
                     'Calculated balance',
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  Text(
-                    CurrencyHelper.formatAmount(
-                      Money.bdt(calc.balanceOf(account)),
+                    style: textTheme.labelLarge?.copyWith(
+                      color: scheme.onPrimaryContainer.withValues(alpha: 0.85),
                     ),
-                    style: Theme.of(context).textTheme.headlineMedium,
                   ),
-                  if (latest != null)
-                    Text(
-                      'Last checked ${DateHelper.formatDate(latest.date)} • Difference ${CurrencyHelper.formatAmount(latest.difference)}',
-                    ),
-                  if (latest != null &&
-                      Money.cents(latest.difference) != 0 &&
-                      !resolved(latest))
-                    Text(
-                      'Reconciliation difference recorded',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+                  const SizedBox(height: 2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      CurrencyHelper.formatAmount(
+                        Money.bdt(calc.balanceOf(account)),
+                      ),
+                      style: textTheme.headlineMedium?.copyWith(
+                        color: scheme.onPrimaryContainer,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
+                  ),
+                  if (latest != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Last checked ${DateHelper.formatDate(latest.date)} • Difference ${CurrencyHelper.formatAmount(latest.difference)}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ],
+                  if (latest != null &&
+                      Money.cents(latest.difference) != 0 &&
+                      !resolved(latest)) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Reconciliation difference recorded',
+                      style: textTheme.labelMedium?.copyWith(
+                        color: scheme.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
+          const SizedBox(height: 12),
           Wrap(
-            spacing: 4,
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              TextButton.icon(
-                onPressed: () => _record(account),
-                icon: const Icon(Icons.fact_check),
+              FilledButton.tonalIcon(
+                onPressed: () => _record(account, calc.balanceOf(account)),
+                icon: const Icon(Icons.fact_check_outlined, size: 18),
                 label: const Text('Record actual balance'),
               ),
-              TextButton.icon(
+              OutlinedButton.icon(
                 onPressed: () async {
                   final picked = await showDateRangePicker(
                     context: context,
@@ -151,7 +180,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                   );
                   if (mounted && picked != null) setState(() => range = picked);
                 },
-                icon: const Icon(Icons.date_range),
+                icon: const Icon(Icons.date_range_outlined, size: 18),
                 label: const Text('Dates'),
               ),
               if (range != null)
@@ -164,16 +193,25 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 ),
             ],
           ),
+          const SizedBox(height: 12),
           TextField(
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search_rounded),
               hintText: 'Search note, person, amount',
+              suffixIcon: query.isNotEmpty
+                  ? IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: () => setState(() => query = ''),
+                      icon: const Icon(Icons.close_rounded),
+                    )
+                  : null,
             ),
             onChanged: (v) => setState(() => query = v),
           ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 6,
+            runSpacing: 6,
             children: [
               for (final t in const [
                 'all',
@@ -193,42 +231,78 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           if (entries.isEmpty)
-            const ListTile(title: Text('No matching transactions')),
-          for (final entry in entries)
-            AppFinancialListRow(
-              icon: _icon(entry.type),
-              title: entry.title,
-              subtitle:
-                  '${DateHelper.formatDate(entry.date)}${entry.note == null || entry.note!.isEmpty ? '' : ' • ${entry.note}'}\nRunning: ${CurrencyHelper.formatAmount(Money.bdt(running['${entry.type}:${entry.id}'] ?? 0))}',
-              amount:
-                  '${entry.amount >= 0 ? '+' : ''}${CurrencyHelper.formatAmount(Money.bdt(entry.amount))}',
+            const AppEmptyState(
+              icon: Icons.receipt_long_outlined,
+              title: 'No matching transactions',
+              message: 'Try clearing filters or selecting another date range.',
+            )
+          else
+            Card(
+              color: scheme.surfaceContainerLow,
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < entries.length; i++) ...[
+                      if (i > 0) const Divider(height: 1),
+                      AppFinancialListRow(
+                        icon: _icon(entries[i].type),
+                        title: entries[i].title,
+                        subtitle:
+                            '${DateHelper.formatDate(entries[i].date)}${entries[i].note == null || entries[i].note!.isEmpty ? '' : ' • ${entries[i].note}'}\nRunning: ${CurrencyHelper.formatAmount(Money.bdt(running['${entries[i].type}:${entries[i].id}'] ?? 0))}',
+                        amount:
+                            '${entries[i].amount >= 0 ? '+' : ''}${CurrencyHelper.formatAmount(Money.bdt(entries[i].amount))}',
+                        amountColor: entries[i].amount > 0
+                            ? scheme.primary
+                            : entries[i].amount < 0
+                            ? scheme.error
+                            : null,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
-          const Divider(),
-          Text(
-            'Balance checks',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
+          const SizedBox(height: 20),
+          const AppSectionTitle('Balance checks'),
+          const SizedBox(height: 8),
           if (snapshots.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text('No balance checks recorded yet'),
+            const AppEmptyState(
+              icon: Icons.fact_check_outlined,
+              title: 'No balance checks yet',
+              message:
+                  'Record your actual bank or wallet balance to verify against your transactions.',
             ),
           for (final s in snapshots)
-            ListTile(
-              title: Text(
-                '${DateHelper.formatDate(s.date)}  Actual ${CurrencyHelper.formatAmount(s.actualBalance)}',
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Card(
+                color: scheme.surfaceContainerLow,
+                elevation: 0,
+                child: ListTile(
+                  title: Text(
+                    '${DateHelper.formatDate(s.date)} • Actual ${CurrencyHelper.formatAmount(s.actualBalance)}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    'Calculated ${CurrencyHelper.formatAmount(s.calculatedBalance)} • Difference ${CurrencyHelper.formatAmount(s.difference)}',
+                  ),
+                  trailing: Money.cents(s.difference) == 0 || resolved(s)
+                      ? resolved(s)
+                            ? Chip(
+                                label: const Text('Adjusted'),
+                                visualDensity: VisualDensity.compact,
+                              )
+                            : null
+                      : FilledButton.tonal(
+                          onPressed: () => _adjust(s),
+                          child: const Text('Adjust'),
+                        ),
+                ),
               ),
-              subtitle: Text(
-                'Calculated ${CurrencyHelper.formatAmount(s.calculatedBalance)}  •  Difference ${CurrencyHelper.formatAmount(s.difference)}',
-              ),
-              trailing: Money.cents(s.difference) == 0 || resolved(s)
-                  ? null
-                  : TextButton(
-                      onPressed: () => _adjust(s),
-                      child: const Text('Adjust'),
-                    ),
             ),
         ],
       ),
@@ -244,7 +318,8 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     _ => Icons.tune,
   };
 
-  Future<void> _record(Account account) async {
+  Future<void> _record(Account account, int currentCalculatedCents) async {
+    final formKey = GlobalKey<FormState>();
     final amount = TextEditingController();
     final note = TextEditingController();
     var date = DateTime.now();
@@ -252,58 +327,92 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
+          scrollable: true,
           title: const Text('Actual balance'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: amount,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Calculated balance: ${CurrencyHelper.formatAmount(Money.bdt(currentCalculatedCents))}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
-                decoration: const InputDecoration(
-                  labelText: 'Actual balance',
-                  prefixText: '৳ ',
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: amount,
+                  autofocus: true,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Actual balance',
+                    hintText: '0.00',
+                    prefixText: '৳ ',
+                  ),
+                  validator: (value) {
+                    final normalized = (value ?? '')
+                        .replaceAll(',', '')
+                        .trim();
+                    final parsed = double.tryParse(normalized);
+                    if (parsed == null || !parsed.isFinite) {
+                      return 'Enter a valid balance';
+                    }
+                    return null;
+                  },
                 ),
-              ),
-              ListTile(
-                title: Text(DateHelper.formatDate(date)),
-                trailing: const Icon(Icons.calendar_today),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: date,
-                    firstDate: account.openingBalanceDate,
-                    lastDate: DateTime.now(),
-                  );
-                  if (picked != null) setDialogState(() => date = picked);
-                },
-              ),
-              TextField(
-                controller: note,
-                decoration: const InputDecoration(labelText: 'Note'),
-              ),
-            ],
+                const SizedBox(height: 12),
+                AppDateField(
+                  label: 'Check Date',
+                  date: date,
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: date,
+                      firstDate: account.openingBalanceDate,
+                      lastDate: DateTime.now(),
+                    );
+                    if (picked != null) setDialogState(() => date = picked);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: note,
+                  decoration: const InputDecoration(
+                    labelText: 'Note (optional)',
+                  ),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(dialogContext, true);
+                }
+              },
               child: const Text('Record'),
             ),
           ],
         ),
       ),
     );
-    if (result == true && double.tryParse(amount.text) != null) {
+    if (result == true) {
+      final parsedAmount = CurrencyHelper.parseAmount(amount.text);
       try {
         final snapshot = await controller.repository.recordSnapshot(
           accountId: account.id,
           date: date,
-          actual: double.parse(amount.text),
+          actual: parsedAmount,
           note: note.text.trim(),
         );
         await controller.loadSnapshots(account.id);

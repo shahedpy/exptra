@@ -75,28 +75,42 @@ class _BankPageState extends State<BankPage> {
   }
 
   void _showBankDialog(String title, {Bank? bank}) {
+    final formKey = GlobalKey<FormState>();
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text(title),
-        content: TextField(
-          controller: nameController,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(
-            labelText: 'Bank name',
-            hintText: 'e.g., City Bank, bKash',
-            border: OutlineInputBorder(),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: nameController,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Bank name',
+              hintText: 'e.g., City Bank, bKash',
+              border: OutlineInputBorder(),
+            ),
+            validator: (v) =>
+                v == null || v.trim().isEmpty ? 'Bank name is required' : null,
+            onFieldSubmitted: (_) {
+              if (formKey.currentState!.validate()) {
+                _saveBank(dialogContext, bank);
+              }
+            },
           ),
-          onSubmitted: (_) => _saveBank(bank),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () => _saveBank(bank),
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                _saveBank(dialogContext, bank);
+              }
+            },
             child: Text(bank == null ? 'Add' : 'Update'),
           ),
         ],
@@ -104,17 +118,13 @@ class _BankPageState extends State<BankPage> {
     );
   }
 
-  void _saveBank(Bank? bank) {
+  void _saveBank(BuildContext dialogContext, Bank? bank) {
     final name = nameController.text.trim();
-    if (name.isEmpty) {
-      Get.snackbar('Error', 'Bank name is required');
-      return;
-    }
     if (bank == null) {
       controller.addBank(name);
     } else {
       controller.updateBank(id: bank.id, name: name);
     }
-    Navigator.pop(context);
+    Navigator.pop(dialogContext);
   }
 }

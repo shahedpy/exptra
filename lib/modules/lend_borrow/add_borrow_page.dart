@@ -55,7 +55,20 @@ class _AddBorrowPageState extends State<AddBorrowPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(_isEdit ? 'Edit Borrow' : 'Add Borrow')),
+    appBar: AppBar(
+      title: Text(_isEdit ? 'Edit Borrow' : 'Add Borrow'),
+      actions: [
+        if (_isEdit && _editingId != null)
+          IconButton(
+            tooltip: 'Delete borrow',
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: _saving ? null : _confirmDelete,
+          ),
+      ],
+    ),
     body: Form(
       key: _formKey,
       child: ListView(
@@ -65,10 +78,24 @@ class _AddBorrowPageState extends State<AddBorrowPage> {
             color: Theme.of(context).colorScheme.surfaceContainerLow,
             elevation: 0,
             child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Text(
-                'Borrowing increases your account balance and creates money to pay.',
-                style: Theme.of(context).textTheme.bodySmall,
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Borrowing increases your account balance and creates money to pay.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -76,6 +103,7 @@ class _AddBorrowPageState extends State<AddBorrowPage> {
           TextFormField(
             controller: _nameController,
             textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.next,
             decoration: const InputDecoration(
               labelText: 'Person',
               hintText: 'Name',
@@ -98,6 +126,7 @@ class _AddBorrowPageState extends State<AddBorrowPage> {
           const SizedBox(height: 16),
           TextFormField(
             controller: _noteController,
+            textCapitalization: TextCapitalization.sentences,
             maxLines: 2,
             decoration: const InputDecoration(labelText: 'Note (optional)'),
             validator: ValidationHelper.validateNote,
@@ -108,13 +137,53 @@ class _AddBorrowPageState extends State<AddBorrowPage> {
             height: 48,
             child: FilledButton(
               onPressed: _saving ? null : _submitForm,
-              child: Text(_isEdit ? 'Update Borrow' : 'Save Borrow'),
+              child: Text(
+                _saving
+                    ? 'Saving…'
+                    : _isEdit
+                    ? 'Update Borrow'
+                    : 'Save Borrow',
+              ),
             ),
           ),
         ],
       ),
     ),
   );
+
+  Future<void> _confirmDelete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete entry?'),
+        content: Text(
+          'The record for ${_nameController.text.trim()} and any repayments will be removed.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(
+              'Delete',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && _editingId != null) {
+      await controller.deleteEntry(
+        _editingId!,
+        LendBorrowController.typeBorrow,
+      );
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context);
+      }
+    }
+  }
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(

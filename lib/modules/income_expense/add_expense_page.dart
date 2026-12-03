@@ -57,7 +57,20 @@ class _AddExpensePageState extends State<AddExpensePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(_isEdit ? 'Edit Expense' : 'Add Expense')),
+    appBar: AppBar(
+      title: Text(_isEdit ? 'Edit Expense' : 'Add Expense'),
+      actions: [
+        if (_isEdit && _editingId != null)
+          IconButton(
+            tooltip: 'Delete expense',
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: _saving ? null : _confirmDelete,
+          ),
+      ],
+    ),
     body: Form(
       key: _formKey,
       child: ListView(
@@ -112,7 +125,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
               ],
             );
           }),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           AccountSelector(
             transactionDate: _selectedDate,
             value: _accountId,
@@ -124,6 +137,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
           const SizedBox(height: 16),
           TextFormField(
             controller: _noteController,
+            textCapitalization: TextCapitalization.sentences,
             maxLines: 2,
             decoration: const InputDecoration(labelText: 'Note (optional)'),
             validator: ValidationHelper.validateNote,
@@ -134,13 +148,48 @@ class _AddExpensePageState extends State<AddExpensePage> {
             height: 48,
             child: FilledButton(
               onPressed: _saving ? null : _submitForm,
-              child: Text(_isEdit ? 'Update Expense' : 'Save Expense'),
+              child: Text(
+                _saving
+                    ? 'Saving…'
+                    : _isEdit
+                    ? 'Update Expense'
+                    : 'Save Expense',
+              ),
             ),
           ),
         ],
       ),
     ),
   );
+
+  Future<void> _confirmDelete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete expense?'),
+        content: const Text('This expense entry will be removed.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(
+              'Delete',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && _editingId != null) {
+      await expenseController.deleteExpense(_editingId!);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context);
+      }
+    }
+  }
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(

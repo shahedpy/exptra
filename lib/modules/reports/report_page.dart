@@ -21,6 +21,10 @@ class ReportPage extends StatelessWidget {
         final reportType = controller.selectedType.value;
         final isMonthly = reportType == ReportType.monthWise;
         final items = controller.activeReport.toList();
+        final totalAmount = items.fold<double>(
+          0,
+          (sum, item) => sum + item.amount,
+        );
         final maxAmount = items.fold<double>(
           0,
           (max, item) => item.amount > max ? item.amount : max,
@@ -34,9 +38,11 @@ class ReportPage extends StatelessWidget {
                 children: [
                   Card(
                     elevation: 0,
+                    clipBehavior: Clip.antiAlias,
                     child: ListTile(
-                      leading: const Icon(
+                      leading: Icon(
                         Icons.account_balance_wallet_outlined,
+                        color: theme.colorScheme.primary,
                       ),
                       title: const Text('Accounts & Finance'),
                       subtitle: const Text('Balances, statements and history'),
@@ -47,6 +53,7 @@ class ReportPage extends StatelessWidget {
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
+                    runSpacing: 6,
                     children: [
                       for (final (value, label) in const [
                         (ReportDataType.income, 'Income'),
@@ -62,8 +69,10 @@ class ReportPage extends StatelessWidget {
                         ),
                     ],
                   ),
+                  const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
+                    runSpacing: 6,
                     children: [
                       for (final (value, label) in [
                         (ReportType.dailyWise, 'Daily'),
@@ -85,17 +94,18 @@ class ReportPage extends StatelessWidget {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   if (!isMonthly) _buildMonthSelector(controller),
                   _buildSummaryCard(theme, isMonthly, items),
                 ],
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               sliver: items.isEmpty
                   ? SliverToBoxAdapter(
                       child: AppEmptyState(
+                        icon: Icons.bar_chart_rounded,
                         title: 'No transactions',
                         message: isMonthly
                             ? 'Transactions will appear here as you record them.'
@@ -109,6 +119,7 @@ class ReportPage extends StatelessWidget {
                         controller,
                         items[index],
                         maxAmount,
+                        totalAmount,
                       ),
                     ),
             ),
@@ -152,6 +163,7 @@ class ReportPage extends StatelessWidget {
                     title: 'Total',
                     value: CurrencyHelper.formatAmount(total),
                     color: color,
+                    theme: theme,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -160,6 +172,7 @@ class ReportPage extends StatelessWidget {
                     title: 'Transactions',
                     value: count.toString(),
                     color: color,
+                    theme: theme,
                     alignEnd: true,
                   ),
                 ),
@@ -175,6 +188,7 @@ class ReportPage extends StatelessWidget {
     required String title,
     required String value,
     required Color color,
+    required ThemeData theme,
     bool alignEnd = false,
   }) => Column(
     crossAxisAlignment: alignEnd
@@ -183,7 +197,9 @@ class ReportPage extends StatelessWidget {
     children: [
       Text(
         title,
-        style: TextStyle(color: color, fontSize: 12),
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: color.withValues(alpha: 0.85),
+        ),
         textAlign: alignEnd ? TextAlign.end : TextAlign.start,
       ),
       const SizedBox(height: 4),
@@ -192,7 +208,10 @@ class ReportPage extends StatelessWidget {
         alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
         child: Text(
           value,
-          style: TextStyle(color: color, fontWeight: FontWeight.w700),
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: color,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     ],
@@ -225,10 +244,14 @@ class ReportPage extends StatelessWidget {
     ReportController controller,
     ReportSummaryItem item,
     double maxAmount,
+    double totalAmount,
   ) {
     final progress = maxAmount <= 0
         ? 0.0
         : (item.amount / maxAmount).clamp(0.0, 1.0);
+    final share = totalAmount <= 0
+        ? 0
+        : ((item.amount / totalAmount) * 100).round();
     final color = controller.colorForItem(item, theme);
     return Card(
       color: theme.colorScheme.surfaceContainerLow,
@@ -256,7 +279,7 @@ class ReportPage extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             LinearProgressIndicator(
               value: progress,
               minHeight: 8,
@@ -265,8 +288,10 @@ class ReportPage extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '${item.transactionCount} ${item.transactionCount == 1 ? 'transaction' : 'transactions'}',
-              style: theme.textTheme.bodySmall,
+              '${item.transactionCount} ${item.transactionCount == 1 ? 'transaction' : 'transactions'} • $share%',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),

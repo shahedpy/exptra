@@ -7,6 +7,7 @@ import '../../core/utils/helpers.dart';
 import '../../core/widgets/app_ui.dart';
 import '../../data/services/financial_calculator.dart';
 import '../accounts/account_controller.dart';
+import '../accounts/account_detail_page.dart';
 import '../expense_category/expense_category_controller.dart';
 import '../income_source/income_source_controller.dart';
 import '../lend_borrow/lend_borrow_controller.dart';
@@ -33,6 +34,7 @@ class RecentActivity extends StatelessWidget {
         const SizedBox(height: 8),
         Wrap(
           spacing: 6,
+          runSpacing: 6,
           children: [
             for (final (tab, label) in const [
               (DashboardTransactionTab.all, 'All'),
@@ -51,15 +53,17 @@ class RecentActivity extends StatelessWidget {
           ],
         ),
         if (controller.monthOnly.value)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => controller.monthOnly.value = false,
-              icon: const Icon(Icons.close_rounded, size: 16),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: InputChip(
+              avatar: const Icon(Icons.calendar_month_rounded, size: 16),
               label: const Text('This month'),
+              deleteButtonTooltipMessage: 'Show all dates',
+              onDeleted: () => controller.monthOnly.value = false,
+              visualDensity: VisualDensity.compact,
             ),
           ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         if (entries.isEmpty)
           Card(
             color: scheme.surfaceContainerLow,
@@ -73,7 +77,9 @@ class RecentActivity extends StatelessWidget {
                     hasEntries
                         ? 'No activity in this view'
                         : 'No transactions yet',
-                    style: theme.titleSmall,
+                    style: theme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -85,17 +91,20 @@ class RecentActivity extends StatelessWidget {
                     ),
                   ),
                   if (!hasEntries) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
+                      runSpacing: 8,
                       children: [
-                        TextButton(
+                        FilledButton.tonalIcon(
                           onPressed: () => Get.toNamed(AppRoutes.addIncome),
-                          child: const Text('Add Income'),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('Add Income'),
                         ),
-                        TextButton(
+                        OutlinedButton.icon(
                           onPressed: () => Get.toNamed(AppRoutes.addExpense),
-                          child: const Text('Add Expense'),
+                          icon: const Icon(Icons.remove_rounded, size: 18),
+                          label: const Text('Add Expense'),
                         ),
                       ],
                     ),
@@ -107,7 +116,7 @@ class RecentActivity extends StatelessWidget {
         else
           for (final entry in entries.take(6))
             Padding(
-              padding: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.only(bottom: 8),
               child: _ActivityTile(entry: entry),
             ),
       ],
@@ -131,6 +140,9 @@ class _ActivityTile extends StatelessWidget {
     String? status;
     int amount;
     IconData icon;
+    Color avatarBg;
+    Color avatarFg;
+    Color? amountColor;
     VoidCallback? onTap;
     switch (entry.type) {
       case DashboardEntryType.income:
@@ -146,6 +158,9 @@ class _ActivityTile extends StatelessWidget {
         accountId = item.accountId;
         amount = Money.cents(item.amount);
         icon = Icons.add_rounded;
+        avatarBg = scheme.primaryContainer;
+        avatarFg = scheme.onPrimaryContainer;
+        amountColor = scheme.primary;
         onTap = () => Get.toNamed(AppRoutes.addIncome, arguments: item);
       case DashboardEntryType.expense:
         final item = entry.record as Expense;
@@ -159,28 +174,37 @@ class _ActivityTile extends StatelessWidget {
         accountId = item.accountId;
         amount = -Money.cents(item.amount);
         icon = Icons.remove_rounded;
+        avatarBg = scheme.errorContainer;
+        avatarFg = scheme.onErrorContainer;
+        amountColor = scheme.error;
         onTap = () => Get.toNamed(AppRoutes.addExpense, arguments: item);
       case DashboardEntryType.transfer:
         final item = entry.record as AccountTransfer;
-        final from =
-            calc?.accounts
-                .where((a) => a.id == item.fromAccountId)
-                .firstOrNull
-                ?.name ??
-            'Account';
-        final to =
-            calc?.accounts
-                .where((a) => a.id == item.toAccountId)
-                .firstOrNull
-                ?.name ??
-            'Account';
+        final fromAccount = calc?.accounts
+            .where((a) => a.id == item.fromAccountId)
+            .firstOrNull;
+        final toAccount = calc?.accounts
+            .where((a) => a.id == item.toAccountId)
+            .firstOrNull;
+        final from = fromAccount?.name ?? 'Account';
+        final to = toAccount?.name ?? 'Account';
         title = '$from → $to';
         type = 'Transfer';
         note = item.note;
         accountId = null;
         amount = Money.cents(item.amount);
         icon = Icons.swap_horiz_rounded;
-        onTap = null;
+        avatarBg = scheme.secondaryContainer;
+        avatarFg = scheme.onSecondaryContainer;
+        amountColor = null;
+        onTap = () => _showTransferDetails(
+          context,
+          item: item,
+          fromName: from,
+          toName: to,
+          fromId: fromAccount?.id,
+          toId: toAccount?.id,
+        );
       case DashboardEntryType.lend:
         final item = entry.record as Lend;
         title = item.personName;
@@ -189,6 +213,9 @@ class _ActivityTile extends StatelessWidget {
         accountId = item.accountId;
         amount = -Money.cents(item.amount);
         icon = Icons.call_made_rounded;
+        avatarBg = scheme.tertiaryContainer;
+        avatarFg = scheme.onTertiaryContainer;
+        amountColor = null;
         final remaining =
             calc?.outstandingLend(item) ??
             Get.find<LendBorrowController>().outstandingLends[item.id] ??
@@ -207,6 +234,9 @@ class _ActivityTile extends StatelessWidget {
         accountId = item.accountId;
         amount = Money.cents(item.amount);
         icon = Icons.call_received_rounded;
+        avatarBg = scheme.tertiaryContainer;
+        avatarFg = scheme.onTertiaryContainer;
+        amountColor = null;
         final remaining =
             calc?.outstandingBorrow(item) ??
             Get.find<LendBorrowController>().outstandingBorrows[item.id] ??
@@ -237,8 +267,8 @@ class _ActivityTile extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 18,
-                backgroundColor: scheme.surfaceContainerHighest,
-                child: Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+                backgroundColor: avatarBg,
+                child: Icon(icon, size: 18, color: avatarFg),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -262,7 +292,7 @@ class _ActivityTile extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      DateHelper.formatDate(entry.date),
+                      DateHelper.getRelativeDate(entry.date),
                       style: theme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -288,6 +318,7 @@ class _ActivityTile extends StatelessWidget {
                       amountText,
                       style: theme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
+                        color: amountColor,
                       ),
                     ),
                     if (status != null)
@@ -306,6 +337,95 @@ class _ActivityTile extends StatelessWidget {
                   ],
                 ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showTransferDetails(
+    BuildContext context, {
+    required AccountTransfer item,
+    required String fromName,
+    required String toName,
+    String? fromId,
+    String? toId,
+  }) {
+    final theme = Theme.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Transfer Details',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                CurrencyHelper.formatAmount(item.amount),
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.call_made_rounded),
+                title: const Text('From'),
+                subtitle: Text(fromName),
+                trailing: fromId == null
+                    ? null
+                    : const Icon(Icons.chevron_right_rounded),
+                onTap: fromId == null
+                    ? null
+                    : () {
+                        Navigator.pop(sheetContext);
+                        Get.to(() => AccountDetailPage(accountId: fromId));
+                      },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.call_received_rounded),
+                title: const Text('To'),
+                subtitle: Text(toName),
+                trailing: toId == null
+                    ? null
+                    : const Icon(Icons.chevron_right_rounded),
+                onTap: toId == null
+                    ? null
+                    : () {
+                        Navigator.pop(sheetContext);
+                        Get.to(() => AccountDetailPage(accountId: toId));
+                      },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.calendar_today_outlined),
+                title: const Text('Date'),
+                subtitle: Text(DateHelper.formatDate(item.transferDate)),
+              ),
+              if (item.fee > 0)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.receipt_long_outlined),
+                  title: const Text('Transfer Fee'),
+                  subtitle: Text(CurrencyHelper.formatAmount(item.fee)),
+                ),
+              if (item.note != null && item.note!.trim().isNotEmpty)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notes_rounded),
+                  title: const Text('Note'),
+                  subtitle: Text(item.note!),
+                ),
             ],
           ),
         ),

@@ -73,99 +73,187 @@ class FinancialReportsPage extends StatelessWidget {
         monthCount,
         (i) => DateTime(now.year, now.month - i, 1),
       );
+      final scheme = Theme.of(context).colorScheme;
       return ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          ListTile(
-            leading: const Icon(Icons.compare_arrows),
-            title: const Text('Balance change between dates'),
-            onTap: () => Get.to(() => const ComparisonPage()),
+          Card(
+            color: scheme.surfaceContainerLow,
+            elevation: 0,
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(Icons.compare_arrows, color: scheme.primary),
+                  title: const Text('Balance change between dates'),
+                  subtitle: const Text('Compare net worth across two dates'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Get.to(() => const ComparisonPage()),
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: Icon(Icons.search_rounded, color: scheme.primary),
+                  title: const Text('Search financial history'),
+                  subtitle: const Text('Filter by account, type, person or amount'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Get.to(() => const FinancialHistoryPage()),
+                ),
+              ],
+            ),
           ),
-          ListTile(
-            leading: const Icon(Icons.search),
-            title: const Text('Search financial history'),
-            onTap: () => Get.to(() => const FinancialHistoryPage()),
-          ),
-          if (accounts.isEmpty)
+          if (accounts.isEmpty) ...[
+            const SizedBox(height: 16),
             const AppEmptyState(
+              icon: Icons.account_balance_wallet_outlined,
               title: 'No accounts yet',
               message: 'Add an account to see balances and asset allocation.',
-            )
-          else ...[
+            ),
+          ] else ...[
             _title(context, 'Account balances'),
-            for (final a in accounts)
-              AppFinancialListRow(
-                title: a.name,
-                subtitle: a.institutionName.isEmpty ? null : a.institutionName,
-                amount: _money(calc.balanceOf(a)),
-                onTap: () => Get.to(() => AccountDetailPage(accountId: a.id)),
-              ),
+            _card(
+              context,
+              [
+                for (final a in accounts)
+                  AppFinancialListRow(
+                    title: a.name,
+                    subtitle: a.institutionName.isEmpty ? null : a.institutionName,
+                    amount: _money(calc.balanceOf(a)),
+                    onTap: () => Get.to(() => AccountDetailPage(accountId: a.id)),
+                  ),
+              ],
+            ),
             _title(context, 'Bank balances'),
-            for (final entry in institutions.entries)
-              AppFinancialListRow(
-                title: entry.key,
-                amount: _money(entry.value),
-              ),
+            _card(
+              context,
+              [
+                for (final entry in institutions.entries)
+                  AppFinancialListRow(
+                    title: entry.key,
+                    amount: _money(entry.value),
+                  ),
+              ],
+            ),
             _title(context, 'Asset allocation'),
-            for (final entry in allocation.entries)
-              AppFinancialListRow(
-                title: entry.key,
-                amount: _money(entry.value),
-              ),
+            _card(
+              context,
+              [
+                for (final entry in allocation.entries)
+                  AppFinancialListRow(
+                    title: entry.key,
+                    amount: _money(entry.value),
+                  ),
+              ],
+            ),
           ],
           _title(context, 'Money to receive'),
-          if (receivables.isEmpty) const Text('No outstanding receivables'),
-          for (final l in receivables)
-            AppFinancialListRow(
-              title: l.personName,
-              amount: _money(calc.outstandingLend(l)),
+          if (receivables.isEmpty)
+            const AppEmptyState(
+              icon: Icons.call_received_rounded,
+              title: 'No outstanding receivables',
+              message: 'No one currently owes you money.',
+            )
+          else
+            _card(
+              context,
+              [
+                for (final l in receivables)
+                  AppFinancialListRow(
+                    title: l.personName,
+                    amount: _money(calc.outstandingLend(l)),
+                  ),
+              ],
             ),
           _title(context, 'Money to pay'),
-          if (payables.isEmpty) const Text('No outstanding payables'),
-          for (final b in payables)
-            AppFinancialListRow(
-              title: b.personName,
-              amount: _money(calc.outstandingBorrow(b)),
+          if (payables.isEmpty)
+            const AppEmptyState(
+              icon: Icons.call_made_rounded,
+              title: 'No outstanding payables',
+              message: 'You have no unpaid borrowings.',
+            )
+          else
+            _card(
+              context,
+              [
+                for (final b in payables)
+                  AppFinancialListRow(
+                    title: b.personName,
+                    amount: _money(calc.outstandingBorrow(b)),
+                  ),
+              ],
             ),
           _title(context, 'Monthly income / expense / net cash flow'),
-          for (final month in months)
-            Builder(
-              builder: (context) {
-                final end = DateTime(month.year, month.month + 1, 0);
-                final start = month.subtract(const Duration(days: 1));
-                final c = calc.compare(start, end.isAfter(now) ? now : end);
-                return AppFinancialListRow(
-                  title: DateHelper.formatMonthYear(month),
-                  subtitle:
-                      'Income ${CurrencyHelper.formatAmount(Money.bdt(c.income))}  •  '
-                      'Expense ${CurrencyHelper.formatAmount(Money.bdt(c.expense))}',
-                  amount: _money(c.netCashFlow),
-                );
-              },
-            ),
+          _card(
+            context,
+            [
+              for (final month in months)
+                Builder(
+                  builder: (context) {
+                    final end = DateTime(month.year, month.month + 1, 0);
+                    final start = month.subtract(const Duration(days: 1));
+                    final c = calc.compare(start, end.isAfter(now) ? now : end);
+                    return AppFinancialListRow(
+                      title: DateHelper.formatMonthYear(month),
+                      subtitle:
+                          'Income ${CurrencyHelper.formatAmount(Money.bdt(c.income))}  •  '
+                          'Expense ${CurrencyHelper.formatAmount(Money.bdt(c.expense))}',
+                      amount: CurrencyHelper.formatSignedAmount(
+                        Money.bdt(c.netCashFlow),
+                      ),
+                      amountColor: c.netCashFlow > 0
+                          ? scheme.primary
+                          : c.netCashFlow < 0
+                          ? scheme.error
+                          : null,
+                    );
+                  },
+                ),
+            ],
+          ),
           _title(context, 'Net worth history'),
-          for (final month in months)
-            Builder(
-              builder: (context) {
-                final end = DateTime(month.year, month.month + 1, 0);
-                return AppFinancialListRow(
-                  title: DateHelper.formatMonthYear(month),
-                  amount: _money(
-                    calc
-                        .position(through: end.isAfter(now) ? now : end)
-                        .netWorth,
-                  ),
-                );
-              },
-            ),
+          _card(
+            context,
+            [
+              for (final month in months)
+                Builder(
+                  builder: (context) {
+                    final end = DateTime(month.year, month.month + 1, 0);
+                    return AppFinancialListRow(
+                      title: DateHelper.formatMonthYear(month),
+                      amount: _money(
+                        calc
+                            .position(through: end.isAfter(now) ? now : end)
+                            .netWorth,
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
         ],
       );
     }),
   );
 
   Widget _title(BuildContext context, String title) => Padding(
-    padding: const EdgeInsets.only(top: 20, bottom: 6),
-    child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+    padding: const EdgeInsets.only(top: 20, bottom: 8),
+    child: AppSectionTitle(title),
   );
+
+  Widget _card(BuildContext context, List<Widget> rows) => Card(
+    color: Theme.of(context).colorScheme.surfaceContainerLow,
+    elevation: 0,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const Divider(height: 1),
+            rows[i],
+          ],
+        ],
+      ),
+    ),
+  );
+
   String _money(int cents) => CurrencyHelper.formatAmount(Money.bdt(cents));
 }

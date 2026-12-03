@@ -72,92 +72,115 @@ class _TransferPageState extends State<TransferPage> {
     appBar: AppBar(title: const Text('Transfer Money')),
     body: Form(
       key: key,
-      child: ListView(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            'Transfers move money between your own accounts and are not counted as income or expense.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Card(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Transfers move money between your own accounts and are not counted as income or expense.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          AccountSelector(
-            transactionDate: date,
-            value: from,
-            label: 'From',
-            helperText: 'Source account',
-            onChanged: (v) => setState(() {
-              from = v;
-              if (to == v) to = null;
-            }),
-          ),
-          _balance(context, from),
-          Center(
-            child: IconButton(
-              tooltip: 'Swap accounts',
-              icon: const Icon(Icons.swap_vert_rounded),
-              onPressed: from == null || to == null
-                  ? null
-                  : () => setState(() {
-                      final old = from;
-                      from = to;
-                      to = old;
-                    }),
+            const SizedBox(height: 16),
+            AccountSelector(
+              transactionDate: date,
+              value: from,
+              label: 'From',
+              helperText: 'Source account',
+              onChanged: (v) => setState(() {
+                from = v;
+                if (to == v) to = null;
+              }),
             ),
-          ),
-          AccountSelector(
-            transactionDate: date,
-            value: to,
-            label: 'To',
-            helperText: 'Destination account',
-            excludeId: from,
-            onChanged: (v) => setState(() => to = v),
-          ),
-          _balance(context, to),
-          const SizedBox(height: 16),
-          AppAmountField(controller: amount),
-          const SizedBox(height: 16),
-          AppAmountField(
-            controller: fee,
-            label: 'Fee (optional expense)',
-            validator: (value) {
-              final text = (value ?? '').trim().replaceAll(',', '');
-              if (text.isEmpty) return null;
-              final fee = double.tryParse(text);
-              return fee == null || !(fee * 100).isFinite || fee < 0
-                  ? 'Enter a nonnegative fee'
-                  : null;
-            },
-          ),
-          const SizedBox(height: 16),
-          AppDateField(
-            label: 'Transfer Date',
-            date: date,
-            onTap: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: date,
-                firstDate: DateTime(1900),
-                lastDate: DateTime.now(),
-              );
-              if (picked != null) setState(() => date = picked);
-            },
-          ),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: note,
-            decoration: const InputDecoration(labelText: 'Note (optional)'),
-          ),
-          const SizedBox(height: 24),
-          SizedBox(
-            height: 48,
-            child: FilledButton(
-              onPressed: saving ? null : save,
-              child: const Text('Transfer Money'),
+            _balance(context, from),
+            Center(
+              child: IconButton(
+                tooltip: 'Swap accounts',
+                icon: const Icon(Icons.swap_vert_rounded),
+                onPressed: from == null && to == null
+                    ? null
+                    : () => setState(() {
+                        final old = from;
+                        from = to;
+                        to = old;
+                      }),
+              ),
             ),
-          ),
-        ],
+            AccountSelector(
+              transactionDate: date,
+              value: to,
+              label: 'To',
+              helperText: 'Destination account',
+              excludeId: from,
+              onChanged: (v) => setState(() => to = v),
+            ),
+            _balance(context, to),
+            const SizedBox(height: 16),
+            AppAmountField(controller: amount, prominent: true),
+            const SizedBox(height: 16),
+            AppAmountField(
+              controller: fee,
+              label: 'Fee (optional expense)',
+              validator: (value) {
+                final text = (value ?? '').trim().replaceAll(',', '');
+                if (text.isEmpty) return null;
+                final fee = double.tryParse(text);
+                return fee == null || !(fee * 100).isFinite || fee < 0
+                    ? 'Enter a nonnegative fee'
+                    : null;
+              },
+            ),
+            const SizedBox(height: 16),
+            AppDateField(
+              label: 'Transfer Date',
+              date: date,
+              onTap: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: date,
+                  firstDate: DateTime(1900),
+                  lastDate: DateTime.now(),
+                );
+                if (picked != null) setState(() => date = picked);
+              },
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: note,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Note (optional)'),
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              height: 48,
+              child: FilledButton(
+                onPressed: saving ? null : save,
+                child: Text(saving ? 'Transferring…' : 'Transfer Money'),
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );

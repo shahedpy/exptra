@@ -7,37 +7,67 @@ class AppEmptyState extends StatelessWidget {
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final IconData? icon;
   const AppEmptyState({
     super.key,
     required this.title,
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.icon,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Card(
-      color: theme.colorScheme.surfaceContainerLow,
+      color: scheme.surfaceContainerLow,
       elevation: 0,
       child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
+        padding: const EdgeInsets.all(20),
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 4),
-            Text(
-              message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            if (icon != null) ...[
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: scheme.secondaryContainer,
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: scheme.onSecondaryContainer,
+                ),
+              ),
+              const SizedBox(width: 14),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    message,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (actionLabel != null && onAction != null) ...[
+                    const SizedBox(height: 10),
+                    FilledButton.tonal(
+                      onPressed: onAction,
+                      child: Text(actionLabel!),
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 8),
-              TextButton(onPressed: onAction, child: Text(actionLabel!)),
-            ],
           ],
         ),
       ),
@@ -50,18 +80,21 @@ class AppAmountField extends StatelessWidget {
   final String label;
   final String? Function(String?)? validator;
   final bool prominent;
+  final TextInputAction textInputAction;
   const AppAmountField({
     super.key,
     required this.controller,
     this.label = 'Amount',
     this.validator,
     this.prominent = false,
+    this.textInputAction = TextInputAction.next,
   });
 
   @override
   Widget build(BuildContext context) => TextFormField(
     controller: controller,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    textInputAction: textInputAction,
     style: prominent ? Theme.of(context).textTheme.headlineSmall : null,
     decoration: InputDecoration(
       labelText: label,
@@ -93,6 +126,7 @@ class AppFinancialListRow extends StatelessWidget {
   final String? subtitle;
   final String amount;
   final IconData? icon;
+  final Color? amountColor;
   final VoidCallback? onTap;
   const AppFinancialListRow({
     super.key,
@@ -100,6 +134,7 @@ class AppFinancialListRow extends StatelessWidget {
     this.subtitle,
     required this.amount,
     this.icon,
+    this.amountColor,
     this.onTap,
   });
 
@@ -107,6 +142,7 @@ class AppFinancialListRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return InkWell(
+      borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
@@ -142,7 +178,10 @@ class AppFinancialListRow extends StatelessWidget {
             Flexible(
               child: AppTrailingAmount(
                 amount,
-                style: theme.textTheme.bodyMedium,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: amountColor,
+                ),
               ),
             ),
           ],

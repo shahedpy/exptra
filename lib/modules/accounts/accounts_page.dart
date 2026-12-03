@@ -67,49 +67,67 @@ class AccountsPage extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
             if (accountFilter == AccountTypeFilter.all)
-              Card(
-                color: Theme.of(context).colorScheme.primaryContainer,
-                elevation: 0,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Total Assets',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 4),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          CurrencyHelper.formatAmount(
-                            Money.bdt(
-                              position.bankAndCash +
-                                  position.investments +
-                                  position.otherAssets +
-                                  position.receivables +
-                                  position.excludedAssets,
+              Builder(
+                builder: (context) {
+                  final scheme = Theme.of(context).colorScheme;
+                  final textTheme = Theme.of(context).textTheme;
+                  final onPrimary = scheme.onPrimaryContainer;
+                  return Card(
+                    color: scheme.primaryContainer,
+                    elevation: 0,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Total Assets',
+                            style: textTheme.titleMedium?.copyWith(
+                              color: onPrimary,
                             ),
                           ),
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
+                          const SizedBox(height: 4),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              CurrencyHelper.formatAmount(
+                                Money.bdt(
+                                  position.bankAndCash +
+                                      position.investments +
+                                      position.otherAssets +
+                                      position.receivables +
+                                      position.excludedAssets,
+                                ),
+                              ),
+                              style: textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: onPrimary,
+                              ),
+                            ),
+                          ),
+                          Divider(
+                            height: 20,
+                            color: onPrimary.withValues(alpha: 0.2),
+                          ),
+                          _row('Available', position.bankAndCash, color: onPrimary),
+                          _row('Investments', position.investments, color: onPrimary),
+                          if (position.otherAssets != 0)
+                            _row('Other assets', position.otherAssets, color: onPrimary),
+                          _row('Money to Receive', position.receivables, color: onPrimary),
+                          _row('Money to Pay', -position.liabilities, color: onPrimary),
+                          _row('Net Worth', position.netWorth, bold: true, color: onPrimary),
+                          if (position.excludedAssets != 0)
+                            _row(
+                              'Excluded accounts',
+                              position.excludedAssets,
+                              color: onPrimary,
+                            ),
+                        ],
                       ),
-                      const Divider(height: 20),
-                      _row('Available', position.bankAndCash),
-                      _row('Investments', position.investments),
-                      if (position.otherAssets != 0)
-                        _row('Other assets', position.otherAssets),
-                      _row('Money to Receive', position.receivables),
-                      _row('Money to Pay', -position.liabilities),
-                      _row('Net Worth', position.netWorth, bold: true),
-                      if (position.excludedAssets != 0)
-                        _row('Excluded accounts', position.excludedAssets),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
             const SizedBox(height: 16),
             AppActionRow(
@@ -123,6 +141,7 @@ class AccountsPage extends StatelessWidget {
             const SizedBox(height: 20),
             if (groups.isEmpty)
               AppEmptyState(
+                icon: Icons.account_balance_wallet_outlined,
                 title: accountFilter == AccountTypeFilter.all
                     ? 'No accounts yet'
                     : 'No accounts in this view',
@@ -147,23 +166,42 @@ class AccountsPage extends StatelessWidget {
             ),
             if (accountFilter == AccountTypeFilter.all &&
                 controller.accounts.any((a) => a.isArchived))
-              ExpansionTile(
-                title: const Text('Archived accounts'),
-                children: [
-                  for (final a in controller.accounts.where(
-                    (a) => a.isArchived,
-                  ))
-                    ListTile(
-                      title: Text('${a.institutionName} ${a.name}'),
-                      subtitle: Text(
-                        CurrencyHelper.formatAmount(
-                          Money.bdt(calculator.balanceOf(a)),
+              Card(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                elevation: 0,
+                clipBehavior: Clip.antiAlias,
+                child: ExpansionTile(
+                  title: const Text('Archived accounts'),
+                  children: [
+                    for (final a in controller.accounts.where(
+                      (a) => a.isArchived,
+                    ))
+                      ListTile(
+                        title: Text(
+                          a.institutionName.isEmpty
+                              ? a.name
+                              : '${a.institutionName} • ${a.name}',
                         ),
+                        subtitle: Text(
+                          CurrencyHelper.formatAmount(
+                            Money.bdt(calculator.balanceOf(a)),
+                          ),
+                        ),
+                        trailing: TextButton(
+                          onPressed: () async {
+                            await controller.repository.archiveAccount(
+                              a.id,
+                              false,
+                            );
+                            await controller.reload();
+                          },
+                          child: const Text('Unarchive'),
+                        ),
+                        onTap: () =>
+                            Get.to(() => AccountDetailPage(accountId: a.id)),
                       ),
-                      onTap: () =>
-                          Get.to(() => AccountDetailPage(accountId: a.id)),
-                    ),
-                ],
+                  ],
+                ),
               ),
           ],
         );
@@ -214,50 +252,50 @@ class AccountsPage extends StatelessWidget {
           Card(
             color: theme.colorScheme.surfaceContainerLow,
             elevation: 0,
+            clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                for (final a in accounts)
-                  InkWell(
-                    onTap: () =>
-                        Get.to(() => AccountDetailPage(accountId: a.id)),
-                    onLongPress: () => _accountMenu(context, controller, a),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  a.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleSmall,
-                                ),
-                                Builder(
-                                  builder: (context) {
-                                    final snapshot =
-                                        controller.latestSnapshots[a.id];
-                                    final unresolved =
-                                        snapshot != null &&
-                                        Money.cents(snapshot.difference) != 0 &&
-                                        !calculator.adjustments.any(
-                                          (x) =>
-                                              !x.isDeleted &&
-                                              x.snapshotId == snapshot.id,
-                                        );
-                                    final details = <String>[];
-                                    details.add(calculator.typeNameOf(a));
-                                    if (snapshot != null) {
-                                      details.add(
-                                        'Last checked ${DateHelper.formatDate(snapshot.date)}',
-                                      );
-                                      if (unresolved) {
-                                        details.add('Difference to review');
-                                      }
-                                    }
-                                    return Text(
+                for (var i = 0; i < accounts.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, indent: 16),
+                  Builder(
+                    builder: (context) {
+                      final a = accounts[i];
+                      final snapshot = controller.latestSnapshots[a.id];
+                      final unresolved =
+                          snapshot != null &&
+                          Money.cents(snapshot.difference) != 0 &&
+                          !calculator.adjustments.any(
+                            (x) => !x.isDeleted && x.snapshotId == snapshot.id,
+                          );
+                      final details = <String>[];
+                      details.add(calculator.typeNameOf(a));
+                      if (snapshot != null) {
+                        details.add(
+                          'Last checked ${DateHelper.formatDate(snapshot.date)}',
+                        );
+                      }
+                      return InkWell(
+                        onTap: () =>
+                            Get.to(() => AccountDetailPage(accountId: a.id)),
+                        onLongPress: () => _accountMenu(context, controller, a),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      a.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                    Text(
                                       details.join(' • '),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -267,34 +305,46 @@ class AccountsPage extends StatelessWidget {
                                                 .colorScheme
                                                 .onSurfaceVariant,
                                           ),
-                                    );
-                                  },
+                                    ),
+                                    if (unresolved)
+                                      Text(
+                                        'Difference to review',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: theme.colorScheme.error,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: AppTrailingAmount(
-                              CurrencyHelper.formatAmount(
-                                Money.bdt(calculator.balanceOf(a)),
                               ),
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: AppTrailingAmount(
+                                  CurrencyHelper.formatAmount(
+                                    Money.bdt(calculator.balanceOf(a)),
+                                  ),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ),
-                            ),
+                              const SizedBox(width: 8),
+                              IconButton(
+                                tooltip: 'Account options',
+                                icon: const Icon(Icons.more_vert),
+                                onPressed: () =>
+                                    _accountMenu(context, controller, a),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            tooltip: 'Account options',
-                            icon: const Icon(Icons.more_vert),
-                            onPressed: () =>
-                                _accountMenu(context, controller, a),
-                          ),
-                        ],
-                      ),
-                    ),
+                        ),
+                      );
+                    },
                   ),
+                ],
               ],
             ),
           ),
@@ -308,45 +358,70 @@ class AccountsPage extends StatelessWidget {
     AccountController controller,
     Account account,
   ) {
+    final rows = controller.activeAccounts;
+    final index = rows.indexWhere((a) => a.id == account.id);
     showModalBottomSheet<void>(
       context: context,
-      builder: (context) => SafeArea(
+      builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                account.institutionName.isEmpty
+                    ? account.name
+                    : '${account.institutionName} • ${account.name}',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const Divider(height: 1),
             ListTile(
-              leading: const Icon(Icons.edit),
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: const Text('View statement'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                Get.to(() => AccountDetailPage(accountId: account.id));
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
               title: const Text('Edit'),
               onTap: () {
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
                 Get.to(() => AccountFormPage(account: account));
               },
             ),
             ListTile(
-              leading: const Icon(Icons.archive),
+              leading: const Icon(Icons.archive_outlined),
               title: const Text('Archive'),
               onTap: () async {
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
                 await controller.repository.archiveAccount(account.id, true);
                 await controller.reload();
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.arrow_upward),
-              title: const Text('Move up'),
-              onTap: () async {
-                Navigator.pop(context);
-                await _move(controller, account, -1);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.arrow_downward),
-              title: const Text('Move down'),
-              onTap: () async {
-                Navigator.pop(context);
-                await _move(controller, account, 1);
-              },
-            ),
+            if (index > 0)
+              ListTile(
+                leading: const Icon(Icons.arrow_upward_rounded),
+                title: const Text('Move up'),
+                onTap: () async {
+                  Navigator.pop(sheetContext);
+                  await _move(controller, account, -1);
+                },
+              ),
+            if (index >= 0 && index < rows.length - 1)
+              ListTile(
+                leading: const Icon(Icons.arrow_downward_rounded),
+                title: const Text('Move down'),
+                onTap: () async {
+                  Navigator.pop(sheetContext);
+                  await _move(controller, account, 1);
+                },
+              ),
           ],
         ),
       ),
@@ -369,19 +444,30 @@ class AccountsPage extends StatelessWidget {
     await controller.reload();
   }
 
-  Widget _row(String label, int cents, {bool bold = false}) => Padding(
+  Widget _row(
+    String label,
+    int cents, {
+    bool bold = false,
+    Color? color,
+  }) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
           label,
-          style: TextStyle(fontWeight: bold ? FontWeight.bold : null),
+          style: TextStyle(
+            fontWeight: bold ? FontWeight.bold : null,
+            color: color,
+          ),
         ),
         Flexible(
           child: AppTrailingAmount(
             CurrencyHelper.formatAmount(Money.bdt(cents)),
-            style: TextStyle(fontWeight: bold ? FontWeight.bold : null),
+            style: TextStyle(
+              fontWeight: bold ? FontWeight.bold : null,
+              color: color,
+            ),
           ),
         ),
       ],

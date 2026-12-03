@@ -146,6 +146,11 @@ class _AccountFormPageState extends State<AccountFormPage> {
               key: ValueKey(selectedBank),
               initialValue: selectedBank,
               isExpanded: true,
+              disabledHint: Text(
+                selectedType?.requiresInstitution == false
+                    ? 'No banks added (optional)'
+                    : 'No banks yet — tap Add bank below',
+              ),
               decoration: InputDecoration(
                 labelText: 'Bank / Institution',
                 helperText: selectedType?.requiresInstitution == false
@@ -216,7 +221,7 @@ class _AccountFormPageState extends State<AccountFormPage> {
               label: const Text('Add account type'),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           AppAmountField(
             controller: opening,
             label: 'Opening Balance',
@@ -247,24 +252,38 @@ class _AccountFormPageState extends State<AccountFormPage> {
           const SizedBox(height: 16),
           TextFormField(
             controller: note,
+            textCapitalization: TextCapitalization.sentences,
             maxLines: 2,
             decoration: const InputDecoration(labelText: 'Note (optional)'),
           ),
+          const SizedBox(height: 8),
           SwitchListTile(
+            contentPadding: EdgeInsets.zero,
             title: const Text('Include in net worth'),
+            subtitle: const Text(
+              'Count this balance toward your total net worth',
+            ),
             value: include,
             onChanged: (v) => setState(() => include = v),
           ),
           if (widget.account != null)
             SwitchListTile(
+              contentPadding: EdgeInsets.zero,
               title: const Text('Archived'),
+              subtitle: const Text(
+                'Hide from active lists while keeping historical records',
+              ),
               value: archived,
               onChanged: (v) => setState(() => archived = v),
             ),
           const SizedBox(height: 24),
-          FilledButton(
-            onPressed: saving ? null : save,
-            child: Text(saving ? 'Saving…' : 'Save Account'),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton(
+              onPressed: saving ? null : save,
+              child: Text(saving ? 'Saving…' : 'Save Account'),
+            ),
           ),
         ],
       ),
